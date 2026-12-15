@@ -838,6 +838,10 @@ class App extends BaseApp {
         return $user_id > 0 && '1' === get_user_meta( $user_id, '_travel_app_show_share_credit', true );
     }
 
+    public function get_upcoming_trip_order(): string {
+        return 'asc' === get_user_meta( get_current_user_id(), '_travel_app_upcoming_trip_order', true ) ? 'asc' : 'desc';
+    }
+
     public function get_menu_preferences(): array {
         $saved = get_user_meta( get_current_user_id(), '_travel_app_menu_preferences', true );
         return array_merge( [
@@ -2236,6 +2240,12 @@ class App extends BaseApp {
             get_current_user_id(),
             '_travel_app_show_share_credit',
             isset( $_POST['show_share_credit'] ) && '1' === $_POST['show_share_credit'] ? '1' : '0'
+        );
+
+        update_user_meta(
+            get_current_user_id(),
+            '_travel_app_upcoming_trip_order',
+            isset( $_POST['upcoming_trip_order'] ) && 'asc' === $_POST['upcoming_trip_order'] ? 'asc' : 'desc'
         );
 
         $menu_format = isset( $_POST['menu_title_format'] ) ? sanitize_key( wp_unslash( $_POST['menu_title_format'] ) ) : 'title_dates';

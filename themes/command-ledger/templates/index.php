@@ -94,6 +94,10 @@ $sort_desc = static function( array $a, array $b ): int {
 
 usort( $current_trips, $sort_asc );
 usort( $upcoming_trips, $sort_asc );
+$next_upcoming_trip = $upcoming_trips[0] ?? null;
+if ( 'desc' === $travel_app->get_upcoming_trip_order() ) {
+    $upcoming_trips = array_reverse( $upcoming_trips );
+}
 usort( $past_trips, $sort_desc );
 
 $quick_plan_selectable_trips = array_values( array_merge( $current_trips, $upcoming_trips ) );
@@ -105,7 +109,7 @@ foreach ( $past_trips as $trip_data ) {
     $past_trips_by_year[ $year ][] = $trip_data;
 }
 
-$featured_trip = $current_trips[0] ?? ( $demo_mode_enabled ? ( $upcoming_trips[0] ?? $past_trips[0] ?? null ) : null );
+$featured_trip = $current_trips[0] ?? ( $demo_mode_enabled ? ( $next_upcoming_trip ?? $past_trips[0] ?? null ) : null );
 
 $get_trip_url = static function( array $trip_data ): string {
     return home_url( '/travel-app/trip/' . absint( $trip_data['id'] ?? 0 ) . '/' );

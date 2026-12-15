@@ -55,6 +55,8 @@ class App extends BaseApp {
             'pwa'        => $this->get_pwa_config(),
         ] );
 
+        add_filter( 'my_apps_upcoming_travel-app', [ $this, 'upcoming_events' ] );
+        add_filter( 'my_apps_widgets', [ $this, 'register_launcher_widgets' ] );
         add_filter( 'wp_app_init_travel-app', [ $this, 'register_themes' ] );
         add_action( 'wp_app_masterbar_styles', [ $this, 'print_masterbar_contrast_styles' ] );
         add_action( 'wp_app_load_theme_travel-app_default', [ $this, 'enqueue_command_ledger_assets' ] );
@@ -97,6 +99,70 @@ class App extends BaseApp {
 
     protected function get_template_dir(): string {
         return TRAVEL_APP_PLUGIN_DIR . 'templates';
+    }
+
+    public function register_launcher_widgets( array $widgets ): array {
+        if ( current_user_can( 'read' ) ) {
+            $widgets['travel-upcoming'] = [
+                'app'      => 'travel-app',
+                'name'     => __( 'Upcoming trip', 'travel-app' ),
+                'layout'   => 'feature',
+                'callback' => [ $this, 'upcoming_trip_widget' ],
+            ];
+        }
+        return $widgets;
+    }
+
+    private function upcoming_trips(): array {
+        $today = current_time( 'Y-m-d' );
+        $trips = array_filter( Trip::for_current_user(), static function( Trip $trip ) use ( $today ): bool {
+            return $trip->starts_at >= $today;
+        } );
+        usort( $trips, static function( Trip $a, Trip $b ): int {
+            return strcmp( $a->starts_at, $b->starts_at );
+        } );
+        return $trips;
+    }
+
+    public function upcoming_events( array $events ): array {
+        if ( current_user_can( 'read' ) ) {
+            foreach ( $this->upcoming_trips() as $trip ) {
+                $events[] = [
+                    'when'  => $trip->starts_at,
+                    'title' => $trip->title,
+                    'url'   => home_url( '/' . $this->get_url_path() . '/trip/' . $trip->id . '/' ),
+                ];
+            }
+        }
+        return $events;
+    }
+
+    public function upcoming_trip_widget(): array {
+        $next = $this->upcoming_trips()[0] ?? null;
+        if ( ! $next ) {
+            return [
+                'title' => __( 'No upcoming trips', 'travel-app' ),
+                'text'  => __( 'Plan your next trip', 'travel-app' ),
+                'url'   => home_url( '/' . $this->get_url_path() . '/#import-trip-heading' ),
+            ];
+        }
+
+        $items = [];
+        foreach ( ItineraryItem::get_for_trip( $next->id, null, false ) as $item ) {
+            if ( '' !== $item->title ) {
+                $items[] = [ 'title' => $item->title, 'url' => $item->app_url ];
+            }
+            if ( count( $items ) === 2 ) {
+                break;
+            }
+        }
+        $dates = [ 'starts_at' => $next->starts_at, 'ends_at' => $next->ends_at ];
+        return [
+            'title' => $next->title,
+            'url'   => home_url( '/' . $this->get_url_path() . '/trip/' . $next->id . '/' ),
+            'text'  => implode( ' · ', $this->get_trip_summary_parts( $dates ) ),
+            'items' => $items,
+        ];
     }
 
     public function register_themes( WpApp $app ): WpApp {

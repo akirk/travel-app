@@ -55,6 +55,14 @@ $travel_app->enqueue_template_assets( 'settings' );
             <form class="settings-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                 <input type="hidden" name="action" value="travel_app_update_user_settings">
                 <?php wp_nonce_field( 'travel_app_update_user_settings' ); ?>
+                <h2 id="trip-display-settings-heading"><?php esc_html_e( 'Trip display', 'travel-app' ); ?></h2>
+                <div class="setting-field">
+                    <label for="upcoming_trip_order"><?php esc_html_e( 'Upcoming trip order', 'travel-app' ); ?></label>
+                    <select id="upcoming_trip_order" name="upcoming_trip_order">
+                        <option value="desc" <?php selected( $travel_app->get_upcoming_trip_order(), 'desc' ); ?>><?php esc_html_e( 'Latest first', 'travel-app' ); ?></option>
+                        <option value="asc" <?php selected( $travel_app->get_upcoming_trip_order(), 'asc' ); ?>><?php esc_html_e( 'Soonest first', 'travel-app' ); ?></option>
+                    </select>
+                </div>
                 <h2 id="menu-settings-heading"><?php esc_html_e( 'Menu', 'travel-app' ); ?></h2>
                 <label class="setting-option">
                     <input type="checkbox" name="menu_active_trips" value="1" <?php checked( $menu_preferences['active'] ); ?>>

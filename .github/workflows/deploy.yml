@@ -40,6 +40,12 @@ jobs:
       # vendor/ is not committed, so what ships has to be built first. Building
       # from git archive lets .gitattributes export-ignore decide the contents,
       # which is the same rule the deploy action applies on its own.
+      - name: Resolve deployment version
+        id: deployment-version
+        run: |
+          version=$(php -r '$s = file_get_contents("README.md"); if (!preg_match("/Stable tag:\\s*([0-9.]+)/", $s, $m)) { exit(1); } echo $m[1];')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - name: Build the release tree
         run: |
           mkdir -p "build/${PLUGIN_SLUG}"
@@ -58,6 +64,7 @@ jobs:
         with:
           dry-run: ${{ inputs.dry-run || false }}
         env:
+          VERSION: ${{ steps.deployment-version.outputs.version }}
           SVN_USERNAME: ${{ secrets.SVN_USERNAME }}
           SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
           SLUG: travel-app

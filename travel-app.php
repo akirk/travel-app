@@ -3,7 +3,7 @@
  * Plugin Name: Travel App
  * Plugin URI: https://github.com/akirk/travel-app
  * Description: Turn booking confirmations into day-by-day travel itineraries you can follow, map, share and journal, all kept privately on your own site.
- * Version: 1.2.0
+ * Version: 1.2.0+353c0d87b7f3
  * Requires at least: 6.0
  * Requires PHP: 7.4
  * Author: Alex Kirk

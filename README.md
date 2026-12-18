@@ -5,7 +5,7 @@
 - Requires at least: 6.0
 - Requires PHP: 7.4
 - Tested up to: 7.2
-- Stable tag: 1.1.0
+- Stable tag: 1.2.0
 - License: GPL-2.0-or-later
 - License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -85,6 +85,19 @@ visits do not query it again.
 3. A trip's day-by-day timeline, with lodging coverage and itinerary items grouped by day.
 
 ## Changelog
+
+### 1.2.0
+
+- Embed interactive route maps in shared trip pages and HTML downloads.
+- Improve shared trip previews, preserve the selected theme, and add a calendar
+  subscription link and optional Travel App credit.
+- Make Command Ledger the default theme.
+- Add settings for trip menu visibility, title formats and upcoming trip ordering.
+- Show the next trip in a My Apps widget.
+- Add current and upcoming trip filters to the list ability.
+- Improve hotel check-in placement and hide check-in times and traveller labels
+  on shared pages.
+- Fix trip item editing, cached trip dates and shared trip cache refresh.
 
 ### 1.1.0
 

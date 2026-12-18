@@ -45,3 +45,5 @@ vendor/**/Tests export-ignore
 
 # Misc
 .DS_Store export-ignore
+
+RELEASING.md export-ignore

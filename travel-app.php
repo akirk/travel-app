@@ -21,6 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
     exit;
 }
 
+define( 'TRAVEL_APP_VERSION', '1.2.0' );
 define( 'TRAVEL_APP_PLUGIN_FILE', __FILE__ );
 define( 'TRAVEL_APP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'TRAVEL_APP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

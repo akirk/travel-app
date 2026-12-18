@@ -354,8 +354,6 @@ class App extends BaseApp {
 
     private function enqueue_shared_assets( string $asset_root, string $handle_prefix ): void {
         $asset_root = trim( $asset_root, '/' );
-        $script_path = TRAVEL_APP_PLUGIN_DIR . 'assets/js/timeline-time.js';
-        $offline_script_path = TRAVEL_APP_PLUGIN_DIR . 'assets/js/offline-sync.js';
 
         // Register only on Travel App's scoped hooks, outside the dashboard.
         $scope = $this->get_url_path();
@@ -364,7 +362,7 @@ class App extends BaseApp {
             $handle_prefix . '-timeline-time',
             TRAVEL_APP_PLUGIN_URL . 'assets/js/timeline-time.js',
             [],
-            file_exists( $script_path ) ? (string) filemtime( $script_path ) : '1.2.0',
+            TRAVEL_APP_VERSION,
             true,
             $scope
         );
@@ -387,7 +385,7 @@ class App extends BaseApp {
             $handle_prefix . '-offline-sync',
             TRAVEL_APP_PLUGIN_URL . 'assets/js/offline-sync.js',
             [],
-            file_exists( $offline_script_path ) ? (string) filemtime( $offline_script_path ) : '1.2.0',
+            TRAVEL_APP_VERSION,
             true,
             $scope
         );
@@ -402,12 +400,6 @@ class App extends BaseApp {
 
     public function get_asset_url( string $path ): string {
         return TRAVEL_APP_PLUGIN_URL . 'assets/' . ltrim( $path, '/' );
-    }
-
-    public function get_asset_version( string $path ): string {
-        $file = TRAVEL_APP_PLUGIN_DIR . 'assets/' . ltrim( $path, '/' );
-
-        return file_exists( $file ) ? (string) filemtime( $file ) : '1.2.0';
     }
 
     public function enqueue_template_assets( string $template, bool $script = false, string $data_object = '', array $data = [], string $scope = '' ): void {
@@ -432,7 +424,7 @@ class App extends BaseApp {
             $handle_prefix . '-' . $template,
             TRAVEL_APP_PLUGIN_URL . $asset_root . '/' . $style_path,
             [],
-            $this->get_asset_version_from( $style_path, $asset_root ),
+            TRAVEL_APP_VERSION,
             $scope
         );
 
@@ -452,17 +444,11 @@ class App extends BaseApp {
                 $handle_prefix . '-' . $template,
                 TRAVEL_APP_PLUGIN_URL . $script_asset_root . '/' . $script_path,
                 [],
-                $this->get_asset_version_from( $script_path, $script_asset_root ),
+                TRAVEL_APP_VERSION,
                 true,
                 $scope
             );
         }
-    }
-
-    private function get_asset_version_from( string $path, string $asset_root ): string {
-        $file = TRAVEL_APP_PLUGIN_DIR . trim( $asset_root, '/' ) . '/' . ltrim( $path, '/' );
-
-        return file_exists( $file ) ? (string) filemtime( $file ) : '1.2.0';
     }
 
     public function get_manifest_url( int $trip_id = 0, string $share_token = '' ): string {
@@ -2477,7 +2463,7 @@ class App extends BaseApp {
             'travel-app-shared-timeline-time',
             $this->get_asset_url( 'js/timeline-time.js' ),
             [],
-            $this->get_asset_version( 'js/timeline-time.js' ),
+            TRAVEL_APP_VERSION,
             true,
             'global'
         );

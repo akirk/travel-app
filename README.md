@@ -131,3 +131,7 @@ visits do not query it again.
 ## Development
 
 You find the source at [https://github.com/akirk/travel-app](https://github.com/akirk/travel-app)
+
+The repository's `blueprint.json` is the installation recipe for source-based Playground previews. Travel App's GitHub source does not include Composer's `vendor/` directory, so the blueprint installs `wp-app` into that directory, writes its autoloader, and activates the app only after dependencies are ready. Keep this file in the repository and keep it in sync with runtime dependencies; replacing a WordPress.org package with a GitHub source archive alone is not sufficient.
+
+My Apps' repository-blueprint PR override flow fetches this file from the selected PR or commit, pins the app install to that commit, and retains the dependency setup alongside the catalog's migration steps. The generated PR Playground link also embeds this recipe. The normal WordPress.org release still bundles Composer dependencies.

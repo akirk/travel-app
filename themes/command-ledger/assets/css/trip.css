@@ -291,12 +291,12 @@ button:not([class]):active { background: var(--ledger-signal-active); }
 .offline-panel summary {
     cursor: pointer;
 }
-.offline-panel summary h2 {
+.offline-panel summary .details-heading {
     display: inline;
-}
-.offline-panel h2 {
     margin-bottom: 10px;
     color: var(--wp-app-color-text);
+    font-size: 1.15rem;
+    font-weight: 700;
 }
 .offline-grid {
     display: grid;
@@ -1197,11 +1197,11 @@ details.item summary::-webkit-details-marker { display: none; }
     color: var(--wp-app-color-text);
     font-weight: 700;
 }
-.route-zone details summary h2,
-.travel-journaling-zone details summary h2,
-.settings-zone details summary h2,
-.sharing-zone details summary h2,
-.danger-zone details summary h2 {
+.route-zone details summary .details-heading,
+.travel-journaling-zone details summary .details-heading,
+.settings-zone details summary .details-heading,
+.sharing-zone details summary .details-heading,
+.danger-zone details summary .details-heading {
     display: inline;
     margin: 0;
     font-size: 1.15rem;

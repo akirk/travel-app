@@ -1031,7 +1031,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                                         </span>
                                         <?php if ( ! $is_readonly_timeline ) : ?>
                                             <button class="ghost-button" type="button" data-inline-edit-toggle aria-controls="<?php echo esc_attr( 'edit-segment-' . $index ); ?>">
-                                                <?php esc_html_e( 'Edit', 'travel-app' ); ?>
+                                                <?php esc_html_e( 'Edit', 'travel-app' ); ?><span class="screen-reader-text"> — <?php echo esc_html( $segment['title'] ?: __( 'Untitled item', 'travel-app' ) ); ?></span>
                                             </button>
                                         <?php endif; ?>
                                     </div>
@@ -1048,37 +1048,37 @@ $travel_app->enqueue_command_ledger_template_assets(
             <?php if ( ! $is_readonly_timeline ) : ?>
                 <section class="sharing-zone" aria-labelledby="sharing-heading" data-share-control data-trip-id="<?php echo esc_attr( (string) $trip_data['id'] ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'travel_app_share_link_' . $trip_data['id'] ) ); ?>" data-ajax-url="<?php echo esc_url( admin_url( 'admin-ajax.php' ) ); ?>">
                     <details>
-                        <summary><h2 id="sharing-heading"><?php esc_html_e( 'Sharing', 'travel-app' ); ?></h2></summary>
+                        <summary><span class="details-heading" id="sharing-heading"><?php esc_html_e( 'Sharing', 'travel-app' ); ?></span></summary>
                         <div class="share-link">
                             <div class="share-option">
                                 <span>
-                                    <strong><?php esc_html_e( 'Fellow travellers', 'travel-app' ); ?></strong><br>
+                                    <strong id="share-mode-fellow"><?php esc_html_e( 'Fellow travellers', 'travel-app' ); ?></strong><br>
                                     <span class="empty"><?php esc_html_e( 'Includes addresses and attachments.', 'travel-app' ); ?></span>
                                 </span>
                                 <span class="share-actions">
-                                    <a class="ghost-button" href="<?php echo esc_url( $travel_app->get_trip_html_download_url( (int) $trip_data['id'], 'fellow' ) ); ?>">
+                                    <a id="share-fellow-html" class="ghost-button" aria-labelledby="share-fellow-html share-mode-fellow" href="<?php echo esc_url( $travel_app->get_trip_html_download_url( (int) $trip_data['id'], 'fellow' ) ); ?>">
                                         <?php esc_html_e( 'HTML', 'travel-app' ); ?>
                                     </a>
                                     <?php if ( ! $travel_app->is_playground() ) : ?>
-                                        <button class="ghost-button" type="button" data-share-copy data-share-kind="timeline" data-share-mode="fellow" data-share-url="<?php echo esc_attr( $fellow_share_url ); ?>"><?php esc_html_e( 'URL', 'travel-app' ); ?></button>
-                                        <button class="ghost-button" type="button" data-share-copy data-share-kind="calendar" data-share-mode="fellow" data-share-url="<?php echo esc_attr( $fellow_calendar_url ); ?>"><?php esc_html_e( 'ICS', 'travel-app' ); ?></button>
-                                        <button class="ghost-button" type="button" data-share-remove data-share-mode="fellow" <?php echo '' === $fellow_share_url ? 'hidden' : ''; ?>><?php esc_html_e( 'Stop sharing', 'travel-app' ); ?></button>
+                                        <button id="share-fellow-url" class="ghost-button" type="button" aria-labelledby="share-fellow-url share-mode-fellow" data-share-copy data-share-kind="timeline" data-share-mode="fellow" data-share-url="<?php echo esc_attr( $fellow_share_url ); ?>"><?php esc_html_e( 'URL', 'travel-app' ); ?></button>
+                                        <button id="share-fellow-ics" class="ghost-button" type="button" aria-labelledby="share-fellow-ics share-mode-fellow" data-share-copy data-share-kind="calendar" data-share-mode="fellow" data-share-url="<?php echo esc_attr( $fellow_calendar_url ); ?>"><?php esc_html_e( 'ICS', 'travel-app' ); ?></button>
+                                        <button id="share-fellow-remove" class="ghost-button" type="button" aria-labelledby="share-fellow-remove share-mode-fellow" data-share-remove data-share-mode="fellow" <?php echo '' === $fellow_share_url ? 'hidden' : ''; ?>><?php esc_html_e( 'Stop sharing', 'travel-app' ); ?></button>
                                     <?php endif; ?>
                                 </span>
                             </div>
                             <div class="share-option">
                                 <span>
-                                    <strong><?php esc_html_e( 'Others', 'travel-app' ); ?></strong><br>
+                                    <strong id="share-mode-public"><?php esc_html_e( 'Others', 'travel-app' ); ?></strong><br>
                                     <span class="empty"><?php esc_html_e( 'Shows transport start and end locations; hides other addresses and attachments.', 'travel-app' ); ?></span>
                                 </span>
                                 <span class="share-actions">
-                                    <a class="ghost-button" href="<?php echo esc_url( $travel_app->get_trip_html_download_url( (int) $trip_data['id'], 'public' ) ); ?>">
+                                    <a id="share-public-html" class="ghost-button" aria-labelledby="share-public-html share-mode-public" href="<?php echo esc_url( $travel_app->get_trip_html_download_url( (int) $trip_data['id'], 'public' ) ); ?>">
                                         <?php esc_html_e( 'HTML', 'travel-app' ); ?>
                                     </a>
                                     <?php if ( ! $travel_app->is_playground() ) : ?>
-                                        <button class="ghost-button" type="button" data-share-copy data-share-kind="timeline" data-share-mode="public" data-share-url="<?php echo esc_attr( $public_share_url ); ?>"><?php esc_html_e( 'URL', 'travel-app' ); ?></button>
-                                        <button class="ghost-button" type="button" data-share-copy data-share-kind="calendar" data-share-mode="public" data-share-url="<?php echo esc_attr( $public_calendar_url ); ?>"><?php esc_html_e( 'ICS', 'travel-app' ); ?></button>
-                                        <button class="ghost-button" type="button" data-share-remove data-share-mode="public" <?php echo '' === $public_share_url ? 'hidden' : ''; ?>><?php esc_html_e( 'Stop sharing', 'travel-app' ); ?></button>
+                                        <button id="share-public-url" class="ghost-button" type="button" aria-labelledby="share-public-url share-mode-public" data-share-copy data-share-kind="timeline" data-share-mode="public" data-share-url="<?php echo esc_attr( $public_share_url ); ?>"><?php esc_html_e( 'URL', 'travel-app' ); ?></button>
+                                        <button id="share-public-ics" class="ghost-button" type="button" aria-labelledby="share-public-ics share-mode-public" data-share-copy data-share-kind="calendar" data-share-mode="public" data-share-url="<?php echo esc_attr( $public_calendar_url ); ?>"><?php esc_html_e( 'ICS', 'travel-app' ); ?></button>
+                                        <button id="share-public-remove" class="ghost-button" type="button" aria-labelledby="share-public-remove share-mode-public" data-share-remove data-share-mode="public" <?php echo '' === $public_share_url ? 'hidden' : ''; ?>><?php esc_html_e( 'Stop sharing', 'travel-app' ); ?></button>
                                     <?php endif; ?>
                                 </span>
                             </div>
@@ -1093,7 +1093,7 @@ $travel_app->enqueue_command_ledger_template_assets(
             <?php if ( ! $is_readonly_timeline ) : ?>
                 <section class="settings-zone" aria-labelledby="settings-heading">
                     <details>
-                        <summary><h2 id="settings-heading"><?php esc_html_e( 'Settings', 'travel-app' ); ?></h2></summary>
+                        <summary><span class="details-heading" id="settings-heading"><?php esc_html_e( 'Settings', 'travel-app' ); ?></span></summary>
                         <form class="settings-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-offline-sync>
                             <input type="hidden" name="action" value="travel_app_update_trip">
                             <input type="hidden" name="trip_id" value="<?php echo esc_attr( (string) $trip_data['id'] ); ?>">
@@ -1144,7 +1144,7 @@ $travel_app->enqueue_command_ledger_template_assets(
             <?php if ( ! $is_readonly_timeline ) : ?>
                 <section class="travel-journaling-zone" aria-labelledby="travel-journaling-heading">
                     <details>
-                        <summary><h2 id="travel-journaling-heading"><?php esc_html_e( 'Travel Journaling', 'travel-app' ); ?></h2></summary>
+                        <summary><span class="details-heading" id="travel-journaling-heading"><?php esc_html_e( 'Travel Journaling', 'travel-app' ); ?></span></summary>
                         <p class="settings-help">
                             <?php esc_html_e( 'You can create journal entries per day. Those entries start off completely private. When you want to publish one, use the Prepare for Publishing button. This will create a draft post that you can then publish.', 'travel-app' ); ?>
                         </p>
@@ -1189,7 +1189,7 @@ $travel_app->enqueue_command_ledger_template_assets(
             <?php if ( ! $is_readonly_timeline && current_user_can( 'delete_travel_app_trip', $trip_id ) ) : ?>
                 <section class="danger-zone" aria-labelledby="delete-heading">
                     <details>
-                        <summary><h2 id="delete-heading"><?php esc_html_e( 'Delete Travel Plan', 'travel-app' ); ?></h2></summary>
+                        <summary><span class="details-heading" id="delete-heading"><?php esc_html_e( 'Delete Travel Plan', 'travel-app' ); ?></span></summary>
                         <p><?php esc_html_e( 'This deletes the travel plan and moves its itinerary items to the trash.', 'travel-app' ); ?></p>
                         <form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-offline-sync data-confirm="<?php esc_attr_e( 'Delete this travel plan?', 'travel-app' ); ?>">
                             <input type="hidden" name="action" value="travel_app_delete">
@@ -1203,7 +1203,7 @@ $travel_app->enqueue_command_ledger_template_assets(
 
             <?php if ( ! $is_readonly_timeline ) : ?>
                 <details class="offline-panel" data-offline-panel>
-                    <summary><h2 id="offline-heading"><?php esc_html_e( 'Offline', 'travel-app' ); ?></h2></summary>
+                    <summary><span class="details-heading" id="offline-heading"><?php esc_html_e( 'Offline', 'travel-app' ); ?></span></summary>
                     <dl class="offline-grid">
                         <div>
                             <dt><?php esc_html_e( 'Connection', 'travel-app' ); ?></dt>

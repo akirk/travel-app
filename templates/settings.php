@@ -51,7 +51,7 @@ $travel_app->enqueue_template_assets( 'settings' );
         <?php if ( $settings_updated ) : ?>
             <div class="notice" role="status"><?php esc_html_e( 'Settings saved.', 'travel-app' ); ?></div>
         <?php endif; ?>
-        <section aria-labelledby="menu-settings-heading">
+        <section>
             <form class="settings-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
                 <input type="hidden" name="action" value="travel_app_update_user_settings">
                 <?php wp_nonce_field( 'travel_app_update_user_settings' ); ?>
@@ -94,16 +94,16 @@ $travel_app->enqueue_template_assets( 'settings' );
                     </select>
                 </div>
                 <h2 id="sharing-settings-heading"><?php esc_html_e( 'Sharing', 'travel-app' ); ?></h2>
-                <label class="setting-option">
-                    <input type="checkbox" name="show_share_credit" value="1" <?php checked( $travel_app->user_shows_share_credit( get_current_user_id() ) ); ?>>
-                    <span>
-                        <strong><?php esc_html_e( 'Show a Travel App credit on my shared trip pages', 'travel-app' ); ?></strong>
+                <div class="setting-option">
+                    <input id="show_share_credit" type="checkbox" name="show_share_credit" value="1" <?php checked( $travel_app->user_shows_share_credit( get_current_user_id() ) ); ?>>
+                    <span class="setting-option-body">
+                        <label for="show_share_credit"><strong><?php esc_html_e( 'Show a Travel App credit on my shared trip pages', 'travel-app' ); ?></strong></label>
                         <span><?php
                             /* translators: %s: Travel App link to the app website. */
                             printf( esc_html__( 'Adds a “Created with %s” link alongside the trip details so visitors can learn about the app.', 'travel-app' ), '<a href="https://wpapps.kirk.at/apps/travel-app/">' . esc_html__( 'Travel App', 'travel-app' ) . '</a>' );
                         ?></span>
                     </span>
-                </label>
+                </div>
                 <h2 id="delegation-settings-heading"><?php esc_html_e( 'Delegation', 'travel-app' ); ?></h2>
                 <label class="setting-option">
                     <input type="checkbox" name="allow_delegated_trip_creation" value="1" <?php checked( $allow_delegated_trip_creation ); ?>>

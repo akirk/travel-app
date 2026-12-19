@@ -296,6 +296,7 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 .trip-card-empty .trip-meta { display: none; }
 .trip-card::after {
     content: "→";
+    content: "→" / "";
     position: absolute;
     top: 50%;
     right: 10px;
@@ -322,7 +323,7 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 .trip-card h3,
 .current-card h3 { margin-bottom: 7px; font-size: 1.08rem; overflow-wrap: anywhere; }
 .trip-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; color: var(--ledger-muted); font-size: 0.82rem; }
-.trip-meta span + span::before { content: "·"; margin-right: 14px; color: var(--ledger-line-strong); }
+.trip-meta span + span::before { content: "·"; content: "·" / ""; margin-right: 14px; color: var(--ledger-line-strong); }
 
 .current-card { padding: 18px; background: var(--ledger-current); }
 .current-card h3 a { color: inherit; text-decoration: none; }
@@ -362,7 +363,10 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
     font-weight: 400;
 }
 .quick-plan-choice input[type="radio"] { width: auto; margin-top: 4px; accent-color: var(--ledger-signal-ink-dark); }
-.quick-plan-choice input[type="text"] { margin-top: 6px; }
+.quick-plan-choice-body { flex: 1; min-width: 0; }
+.quick-plan-choice-body label { font-weight: 400; cursor: pointer; }
+.quick-plan-choice input[type="text"],
+.quick-plan-choice select { margin-top: 6px; }
 .quick-plan-choice strong { display: block; overflow-wrap: anywhere; }
 .quick-plan-confirm { color: var(--ledger-console-muted); font-size: 0.82rem; }
 .quick-plan-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

@@ -61,6 +61,7 @@ class App extends BaseApp {
         add_action( 'wp_app_masterbar_styles', [ $this, 'print_masterbar_contrast_styles' ] );
         add_action( 'wp_app_load_theme_travel-app_default', [ $this, 'enqueue_command_ledger_assets' ] );
         add_action( 'wp_app_load_theme_travel-app_classic', [ $this, 'enqueue_assets' ] );
+        add_action( 'init', [ $this, 'migrate_geocode_cache' ] );
         add_action( 'init', [ $this, 'register_post_types' ] );
         add_action( 'init', [ $this, 'register_taxonomies' ] );
         add_action( 'admin_post_travel_app_import', [ $this, 'handle_import' ] );
@@ -4501,6 +4502,18 @@ class App extends BaseApp {
         }
 
         return $trip_id;
+    }
+
+    /**
+     * Remove the retired site-wide cache on existing installs as well as new ones.
+     */
+    public function migrate_geocode_cache(): void {
+        if ( get_option( 'travel_app_geocode_cache_migrated', false ) ) {
+            return;
+        }
+
+        delete_option( 'travel_app_geocode_cache' );
+        update_option( 'travel_app_geocode_cache_migrated', true );
     }
 
     public function activate(): void {

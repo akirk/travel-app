@@ -12,7 +12,7 @@
         var mapNode = root.querySelector('[data-map-canvas]');
         // Nominatim allows one lookup per second, so a fresh itinerary takes a while. What it
         // answers does not change, so coordinates are kept both in this browser and, through
-        // admin-ajax, on the site itself, and the route is drawn as waypoints arrive.
+        // admin-ajax, on each itinerary item, and the route is drawn as waypoints arrive.
         var CACHE_KEY = 'travel-app-geocode-v2';
         var PICK_KEY = 'travel-app-geocode-picks-v1';
         var CACHE_TTL = 30 * 24 * 60 * 60 * 1000;
@@ -944,6 +944,7 @@
                 var body = new URLSearchParams();
                 body.set('action', 'travel_app_cache_geocode');
                 body.set('nonce', ajax.nonce);
+                body.set('trip_id', data.tripId);
                 body.set('locations', JSON.stringify(found));
 
                 fetch(ajax.url, {
@@ -952,7 +953,7 @@
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
                     body: body.toString()
                 }).catch(function() {
-                    // The browser cache still has them; the site cache can miss out.
+                    // The browser cache still has them if saving to the items fails.
                 });
             }
 
@@ -1066,7 +1067,7 @@
                     return refine(found);
                 }).then(function() {
                     lookingUp = false;
-                    persist(found);
+                    persist(candidates);
                     summarize();
                 });
             }
@@ -1269,7 +1270,7 @@
                 event.preventDefault();
             });
 
-            // Coordinates this site looked up before are on the page already.
+            // Coordinates saved with these itinerary items are on the page already.
             Object.keys(seeded).forEach(function(location) {
                 candidates[location] = seeded[location];
                 states[location] = 'cached';
@@ -1277,6 +1278,7 @@
 
             var queue = collectPending();
 
+            persist(candidates);
             renderRoute();
             lookUp(queue);
         }

@@ -75,7 +75,7 @@ and changes you make offline are queued and synced when you are back online.
 ### Where is the map data from?
 
 The map uses OpenStreetMap tiles and OpenStreetMap's Nominatim geocoder, called
-from your browser. Looked-up coordinates are cached on your own site so repeat
+from your browser. Looked-up coordinates are cached with each itinerary item on your site so repeat
 visits do not query it again.
 
 ## Screenshots

@@ -1,14 +1,9 @@
 <?php
 namespace TravelApp;
 
-/**
- * Remembers the coordinates a browser looked up on Nominatim so the route map
- * does not have to geocode the same itinerary again on the next visit, or on
- * another device. Nominatim allows one request per second, which is what makes
- * an uncached map slow, and the answers do not change.
- */
+/** Coordinates stored with the itinerary item and its location text. */
 class GeocodeCache {
-    const OPTION = 'travel_app_geocode_cache';
+    const META_KEY = '_travel_app_geocode_cache';
     const MAX_LOCATIONS = 500;
     const MAX_CANDIDATES = 5;
 
@@ -93,37 +88,25 @@ class GeocodeCache {
     }
 
     /**
-     * @return array<string,array<string,mixed>>
-     */
-    private static function all(): array {
-        $cache = get_option( self::OPTION, [] );
-
-        return is_array( $cache ) ? $cache : [];
-    }
-
-    /**
-     * Coordinates known for the given locations, keyed by the location as it
-     * was passed in so the caller can hand them straight to the map.
+     * Read only the endpoints included in this map (including public-share filtering).
      *
-     * @param string[] $locations
+     * @param array<int,array<string,mixed>> $entries Route entries.
      * @return array<string,array<int,array<string,mixed>>>
      */
-    public static function get_many( array $locations ): array {
-        $cache = self::all();
+    public static function get_many( array $entries ): array {
         $known = [];
-
-        foreach ( $locations as $location ) {
-            $key = self::normalize_location( (string) $location );
-            if ( '' === $key || ! isset( $cache[ $key ]['candidates'] ) ) {
+        foreach ( $entries as $entry ) {
+            $cache = get_post_meta( (int) $entry['id'], self::META_KEY, true );
+            $field = ! empty( $entry['is_end'] ) ? 'end_location' : 'location';
+            $record = is_array( $cache ) ? ( $cache[ $field ] ?? [] ) : [];
+            if ( self::normalize_location( (string) ( $record['location'] ?? '' ) ) !== self::normalize_location( $entry['location'] ) ) {
                 continue;
             }
-
-            $candidates = self::sanitize_candidates( $cache[ $key ]['candidates'] );
+            $candidates = self::sanitize_candidates( $record['candidates'] ?? [] );
             if ( $candidates ) {
-                $known[ (string) $location ] = $candidates;
+                $known[ $entry['location'] ] = $candidates;
             }
         }
-
         return $known;
     }
 
@@ -156,22 +139,25 @@ class GeocodeCache {
     }
 
     /**
-     * @param array<int,array<string,mixed>> $candidates
-     */
-    public static function remember( string $location, array $candidates ): void {
-        self::remember_many( [ $location => $candidates ] );
-    }
-
-    /**
-     * One read and one write, however many locations a route map sends back.
+     * Cache results only for the item's current endpoint locations.
      *
-     * @param array<string,array<int,array<string,mixed>>> $locations Candidates keyed by location.
+     * @param array<string,array<int,array<string,mixed>>> $locations Lookup results.
      */
-    public static function remember_many( array $locations ): void {
-        update_option( self::OPTION, self::merge( self::all(), $locations ), false );
-    }
-
-    public static function flush(): void {
-        delete_option( self::OPTION );
+    public static function remember_item( ItineraryItem $item, array $locations ): void {
+        $cache = get_post_meta( $item->id, self::META_KEY, true );
+        $cache = is_array( $cache ) ? $cache : [];
+        foreach ( [ 'location', 'end_location' ] as $field ) {
+            $location = trim( $item->$field );
+            if ( ! isset( $locations[ $location ] ) ) {
+                continue;
+            }
+            $candidates = self::sanitize_candidates( $locations[ $location ] );
+            if ( $candidates ) {
+                $cache[ $field ] = [ 'location' => $location, 'candidates' => $candidates ];
+            }
+        }
+        if ( $cache ) {
+            update_post_meta( $item->id, self::META_KEY, $cache );
+        }
     }
 }

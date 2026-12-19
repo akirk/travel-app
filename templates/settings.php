@@ -39,6 +39,7 @@ $travel_app->enqueue_template_assets( 'settings' );
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <title><?php wp_app_the_title( __( 'Travel App Settings', 'travel-app' ) ); ?></title>
     <?php remove_action( 'wp_head', '_wp_render_title_tag', 1 ); ?>
     <?php wp_app_head(); ?>

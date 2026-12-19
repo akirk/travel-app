@@ -79,7 +79,9 @@ a { color: var(--wp-app-color-link); }
     font: inherit;
 }
 .import-panel textarea {
+    field-sizing: content;
     min-height: 118px;
+    max-block-size: 20lh;
     resize: vertical;
 }
 .quick-plan-fields {

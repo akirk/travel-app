@@ -73,9 +73,10 @@ for (const script of scripts) {
         fields.segment_title.select = () => {};
         const form = {elements: fields, hasAttribute() {return false;}, setAttribute() {}};
         const view = {hidden: false};
+        let replacedNodes = null;
         const panel = {
             hidden: true,
-            appendChild() {},
+            replaceChildren(...nodes) { replacedNodes = nodes; },
             querySelector(selector) {return selector === 'form[data-offline-sync]' ? form : null;},
             closest() {return {querySelector() {return view;}};},
             scrollIntoView() {}
@@ -108,6 +109,7 @@ for (const script of scripts) {
         assert.equal(fields.segment_title.value, 'Train & hotel');
         assert.equal(fields.segment_details.value, 'A < B');
         assert.equal(focused, true);
+        assert.equal(replacedNodes.length, 1);
     });
 
     test(script + ': overlapping triggers submit an item once without Web Locks', async () => {

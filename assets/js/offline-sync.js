@@ -500,13 +500,12 @@
     }
 
     function replaceContent(element, content) {
-        while (element.firstChild) {
-            element.removeChild(element.firstChild);
+        if (content) {
+            element.replaceChildren(content);
+            return;
         }
 
-        if (content) {
-            element.appendChild(content);
-        }
+        element.replaceChildren();
     }
 
     function renderInlineEditor(panel, segmentId) {

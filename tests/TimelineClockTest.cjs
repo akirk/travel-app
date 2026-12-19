@@ -11,7 +11,7 @@ function clock(now) {
     }
     const context = { Date: FixedDate, Intl, document: { addEventListener() {} } };
     const source = fs.readFileSync('assets/js/timeline-time.js', 'utf8')
-        .replace(/\}\(\)\);\s*$/, 'globalThis.clock = { tripRelativeLabel, currentDateTimeValue, updateTripClock, updateTimelineTarget }; }());');
+        .replace(/\}\(\)\);\s*$/, 'globalThis.clock = { tripRelativeLabel, currentDateTimeValue, updateTripClock, updateTimelineTarget, formatDuration }; }());');
     vm.runInNewContext(source, context);
     return context;
 }
@@ -85,4 +85,11 @@ test('day, navigation and item highlighting advances from cached classes to the 
     assert.equal(item.classList.contains('current'), false);
     assert.equal(item.classList.contains('past'), true);
     assert.equal(state.textContent, 'Passed');
+});
+
+test('formatDuration uses Intl.DurationFormat when available and handles past, future, and now', () => {
+    const { formatDuration } = clock('2026-11-26T12:00:00Z').clock;
+    assert.equal(formatDuration(0), 'Now');
+    assert.equal(formatDuration(90 * 60 * 1000), 'in 1h 30m');
+    assert.equal(formatDuration(-25 * 60 * 60 * 1000), '1d 1h ago');
 });

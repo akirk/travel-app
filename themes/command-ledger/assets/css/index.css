@@ -211,7 +211,7 @@ label { display: block; margin-bottom: 0; font-weight: 700; }
     caret-color: var(--ledger-field-text);
     font: inherit;
 }
-.import-panel textarea { min-height: 126px; resize: vertical; }
+.import-panel textarea { field-sizing: content; min-height: 126px; max-block-size: 20lh; resize: vertical; }
 .import-panel input::placeholder,
 .import-panel textarea::placeholder { color: var(--ledger-field-placeholder); opacity: 1; }
 .import-panel input:hover,

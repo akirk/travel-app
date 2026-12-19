@@ -36,6 +36,7 @@ h1 { font-size: 2rem; line-height: 1.1; margin-bottom: 10px; letter-spacing: 0; 
     max-width: 620px;
 }
 a { color: var(--wp-app-color-link); }
+:focus-visible { outline: 2px solid var(--wp-app-color-link); outline-offset: 2px; }
 .notice {
     margin-bottom: 18px;
     padding: 12px 14px;

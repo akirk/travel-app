@@ -28,17 +28,26 @@
         return Math.round((dateTime - baseTime) / 86400000);
     }
 
+    function documentLocale() {
+        return (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang) || undefined;
+    }
+
     function formatRelativeDateTime(date, timeLabel, fullLabel, currentDate) {
         var offsetDays = dateOffsetDays(date, currentDate);
 
         if (offsetDays === 0) {
             return timeLabel || fullLabel || '';
         }
-        if (offsetDays === 1) {
-            return ['tomorrow', timeLabel].filter(Boolean).join(' ');
-        }
-        if (offsetDays === -1) {
-            return ['yesterday', timeLabel].filter(Boolean).join(' ');
+        if (offsetDays === 1 || offsetDays === -1) {
+            var dayLabel = offsetDays === 1 ? 'tomorrow' : 'yesterday';
+            if (typeof Intl !== 'undefined' && typeof Intl.RelativeTimeFormat === 'function') {
+                try {
+                    dayLabel = new Intl.RelativeTimeFormat(documentLocale(), { numeric: 'auto' }).format(offsetDays, 'day');
+                } catch (error) {
+                    dayLabel = offsetDays === 1 ? 'tomorrow' : 'yesterday';
+                }
+            }
+            return [dayLabel, timeLabel].filter(Boolean).join(' ');
         }
 
         return fullLabel || [date, timeLabel].filter(Boolean).join(' ');
@@ -65,23 +74,46 @@
         var minutesTotal = Math.max(0, Math.round(Math.abs(milliseconds) / 60000));
         var days = Math.floor(minutesTotal / 1440);
         var hours = Math.floor((minutesTotal % 1440) / 60);
-        var minutes = minutesTotal % 60;
-        var parts = [];
+        var minutes = days ? 0 : minutesTotal % 60;
 
-        if (days) {
-            parts.push(days + 'd');
-        }
-        if (hours || days) {
-            parts.push(hours + 'h');
-        }
-        if (!days && minutes) {
-            parts.push(minutes + 'm');
-        }
-        if (!parts.length) {
+        if (!days && !hours && !minutes) {
             return 'Now';
         }
 
-        return past ? parts.join(' ') + ' ago' : 'in ' + parts.join(' ');
+        var formatted = '';
+        if (typeof Intl !== 'undefined' && typeof Intl.DurationFormat === 'function') {
+            var duration = {};
+            if (days) {
+                duration.days = days;
+            }
+            if (hours || days) {
+                duration.hours = hours;
+            }
+            if (!days && minutes) {
+                duration.minutes = minutes;
+            }
+            try {
+                formatted = new Intl.DurationFormat(documentLocale(), { style: 'narrow' }).format(duration);
+            } catch (error) {
+                formatted = '';
+            }
+        }
+
+        if (!formatted) {
+            var parts = [];
+            if (days) {
+                parts.push(days + 'd');
+            }
+            if (hours || days) {
+                parts.push(hours + 'h');
+            }
+            if (!days && minutes) {
+                parts.push(minutes + 'm');
+            }
+            formatted = parts.join(' ');
+        }
+
+        return past ? formatted + ' ago' : 'in ' + formatted;
     }
 
     function normalizeTime(value) {
@@ -529,22 +561,40 @@
         return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
     }
 
-    function setTimelineDayExpanded(day, expanded) {
-        var content = day ? day.querySelector('.timeline-day-content') : null;
+    var supportsUntilFound = typeof HTMLElement !== 'undefined' && 'onbeforematch' in HTMLElement.prototype;
+
+    function syncTimelineDayToggle(day, expanded) {
         var button = day ? day.querySelector('[data-timeline-day-toggle]') : null;
         var label = button ? button.querySelector('[data-timeline-day-toggle-label]') : null;
 
-        if (!content || !button) {
+        if (!button) {
             return;
         }
 
-        content.hidden = !expanded;
         button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         if (label) {
             label.textContent = expanded
                 ? (button.getAttribute('data-collapse-label') || 'Collapse')
                 : (button.getAttribute('data-expand-label') || 'Expand');
         }
+    }
+
+    function setTimelineDayExpanded(day, expanded) {
+        var content = day ? day.querySelector('.timeline-day-content') : null;
+        var button = day ? day.querySelector('[data-timeline-day-toggle]') : null;
+
+        if (!content || !button) {
+            return;
+        }
+
+        if (expanded) {
+            content.removeAttribute('hidden');
+        } else if (supportsUntilFound) {
+            content.setAttribute('hidden', 'until-found');
+        } else {
+            content.hidden = true;
+        }
+        syncTimelineDayToggle(day, expanded);
     }
 
     function scrollToTimelineNow(target) {
@@ -597,10 +647,16 @@
 
     function initTimelineDayControls() {
         document.querySelectorAll('[data-timeline-day-toggle]').forEach(function(button) {
+            var day = button.closest('.timeline-day');
+            var content = day ? day.querySelector('.timeline-day-content') : null;
             button.addEventListener('click', function() {
-                var day = button.closest('.timeline-day');
                 setTimelineDayExpanded(day, button.getAttribute('aria-expanded') !== 'true');
             });
+            if (content) {
+                content.addEventListener('beforematch', function() {
+                    syncTimelineDayToggle(day, true);
+                });
+            }
         });
     }
 

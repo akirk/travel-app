@@ -243,6 +243,7 @@ $travel_app->enqueue_command_ledger_template_assets(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <title><?php wp_app_the_title( $trip_data ? $trip_data['title'] : __( 'Travel Plan', 'travel-app' ) ); ?></title>
     <link rel="manifest" href="<?php echo esc_url( $travel_app->get_manifest_url( (int) $trip_data['id'], $share_token ) ); ?>">
     <meta name="theme-color" content="<?php echo esc_attr( $travel_app->get_theme_color() ); ?>">

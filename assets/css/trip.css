@@ -40,7 +40,7 @@ h3 { font-size: 1rem; margin-bottom: 5px; }
     padding: 0;
     margin: -1px;
     overflow: hidden;
-    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
     word-wrap: normal;
     border: 0;
 }
@@ -55,7 +55,7 @@ input, select, textarea {
     color: var(--wp-app-color-text);
     font: inherit;
 }
-textarea { min-height: 92px; resize: vertical; }
+textarea { field-sizing: content; min-height: 92px; max-block-size: 16lh; resize: vertical; }
 button {
     appearance: none;
     min-height: 38px;

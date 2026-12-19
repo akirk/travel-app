@@ -145,22 +145,24 @@
 }
 .travel-route-map .playback-now { border-color: var(--travel-app-color-danger); }
 .travel-route-map .playback-role {
+    display: block;
     margin-bottom: 2px;
     color: var(--wp-app-color-muted);
     font-size: 0.75rem;
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
-.travel-route-map .playback-title { font-weight: 700; }
+.travel-route-map .playback-title { display: block; font-weight: 700; }
 .travel-route-map .playback-arrow { padding: 0 2px; }
 .travel-route-map .playback-side .playback-title { font-weight: 600; }
 .travel-route-map .playback-meta,
 .travel-route-map .playback-place,
 .travel-route-map .playback-leg {
+    display: block;
     color: var(--wp-app-color-muted);
     font-size: 0.85rem;
 }
-.travel-route-map .playback-details { margin-top: 4px; }
+.travel-route-map .playback-details { display: block; margin-top: 4px; }
 .travel-route-map .playback-controls {
     display: flex;
     flex-wrap: wrap;
@@ -340,7 +342,7 @@ body.has-route-map-fullscreen { overflow: hidden; }
 body.has-route-map-fullscreen .timeline-day-rail { display: none; }
 .travel-route-map.is-fullscreen {
     position: fixed; inset: 0; z-index: 100000; box-sizing: border-box;
-    padding: 12px; overflow: auto; background: var(--wp-app-color-background);
+    padding: 12px; overflow: auto; overscroll-behavior: contain; background: var(--wp-app-color-background);
 }
 .travel-route-map.is-fullscreen .map-shell { min-height: 0; height: calc(100dvh - 150px); margin-top: 0; }
 .travel-route-map.is-fullscreen .route-list { display: none; }

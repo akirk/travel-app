@@ -56,6 +56,7 @@ class App extends BaseApp {
         ] );
 
         add_filter( 'my_apps_upcoming_travel-app', [ $this, 'upcoming_events' ] );
+        add_filter( 'my_apps_years_ago_today_travel-app', [ $this, 'years_ago_today' ], 10, 2 );
         add_filter( 'my_apps_widgets', [ $this, 'register_launcher_widgets' ] );
         add_filter( 'wp_app_init_travel-app', [ $this, 'register_themes' ] );
         add_action( 'wp_app_masterbar_styles', [ $this, 'print_masterbar_contrast_styles' ] );
@@ -135,6 +136,58 @@ class App extends BaseApp {
             }
         }
         return $events;
+    }
+
+    /** Contribute dated locations from trips the current user can access. */
+    public function years_ago_today( array $memories, \DateTimeImmutable $now ): array {
+        if ( ! is_user_logged_in() || ! current_user_can( 'read' ) ) {
+            return $memories;
+        }
+
+        $year = (int) $now->format( 'Y' );
+        $month = (int) $now->format( 'm' );
+        $day = (int) $now->format( 'd' );
+        $seen = [];
+        foreach ( Trip::for_current_user() as $trip ) {
+            foreach ( ItineraryItem::get_for_trip( $trip->id, null, false ) as $item ) {
+                $start = \DateTimeImmutable::createFromFormat( '!Y-m-d', $item->date, $now->getTimezone() );
+                if ( ! $start || $start->format( 'Y-m-d' ) !== $item->date || (int) $start->format( 'Y' ) >= $year ) {
+                    continue;
+                }
+                // Only lodging implies presence throughout a date range. Transport
+                // contributes its departure and arrival locations on those dates.
+                $end = 'lodging' === $item->type && '' !== $item->end_date ? $item->end_date : $item->date;
+                $locations = [];
+                for ( $past_year = (int) $start->format( 'Y' ); $past_year < $year; ++$past_year ) {
+                    if ( ! checkdate( $month, $day, $past_year ) ) {
+                        continue;
+                    }
+                    $date = sprintf( '%04d-%02d-%02d', $past_year, $month, $day );
+                    if ( $item->date <= $date && $date <= $end && '' !== trim( $item->location ) ) {
+                        $locations[] = [ $date, $item->location ];
+                    }
+                }
+                $arrival = '' !== $item->end_date ? $item->end_date : $item->date;
+                if ( '' !== trim( $item->end_location ) && substr( $arrival, 5 ) === $now->format( 'm-d' )
+                    && $arrival < $now->format( 'Y-01-01' ) ) {
+                    $locations[] = [ $arrival, $item->end_location ];
+                }
+                foreach ( $locations as [ $date, $location ] ) {
+                    $key = $trip->id . '|' . $date . '|' . $location;
+                    if ( isset( $seen[ $key ] ) ) {
+                        continue;
+                    }
+                    $seen[ $key ] = true;
+                    $memories[] = [
+                        'when'  => $date,
+                        /* translators: 1: Location, 2: Trip title. */
+                        'title' => sprintf( __( '%1$s · %2$s', 'travel-app' ), $location, $trip->title ),
+                        'url'   => $item->app_url,
+                    ];
+                }
+            }
+        }
+        return $memories;
     }
 
     public function upcoming_trip_widget(): array {

@@ -5,7 +5,7 @@
 - Requires at least: 6.0
 - Requires PHP: 7.4
 - Tested up to: 7.2
-- Stable tag: 1.2.0
+- Stable tag: 1.2.1
 - License: GPL-2.0-or-later
 - License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -75,7 +75,7 @@ and changes you make offline are queued and synced when you are back online.
 ### Where is the map data from?
 
 The map uses OpenStreetMap tiles and OpenStreetMap's Nominatim geocoder, called
-from your browser. Looked-up coordinates are cached on your own site so repeat
+from your browser. Looked-up coordinates are cached with each itinerary item on your site so repeat
 visits do not query it again.
 
 ## Screenshots
@@ -85,6 +85,11 @@ visits do not query it again.
 3. A trip's day-by-day timeline, with lodging coverage and itinerary items grouped by day.
 
 ## Changelog
+
+### 1.2.1
+
+- Store cached map coordinates with individual itinerary entries and ignore stale
+  coordinates when a location changes.
 
 ### 1.2.0
 

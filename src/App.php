@@ -2861,7 +2861,7 @@ class App extends BaseApp {
     }
 
     /**
-     * Stores the coordinates a route map looked up on Nominatim, so the next
+     * Stores map lookup results on the matching itinerary endpoints, so the next
      * visit - on any device - can draw the map without geocoding again.
      */
     public function handle_cache_geocode(): void {
@@ -2877,18 +2877,17 @@ class App extends BaseApp {
             wp_send_json_error( [ 'message' => __( 'No coordinates were submitted.', 'travel-app' ) ], 400 );
         }
 
-        $stored = 0;
-        foreach ( $payload as $location => $candidates ) {
-            $location = sanitize_text_field( (string) $location );
-            if ( '' === $location || ! is_array( $candidates ) ) {
-                continue;
-            }
-
-            GeocodeCache::remember( $location, $candidates );
-            ++$stored;
+        $trip_id = isset( $_POST['trip_id'] ) ? absint( $_POST['trip_id'] ) : 0;
+        if ( ! current_user_can( 'edit_travel_app_trip', $trip_id ) ) {
+            wp_send_json_error( [ 'message' => __( 'You cannot edit this trip.', 'travel-app' ) ], 403 );
         }
 
-        wp_send_json_success( [ 'stored' => $stored ] );
+        foreach ( ItineraryItem::get_for_trip( $trip_id, null, false ) as $item ) {
+            GeocodeCache::remember_item( $item, $payload );
+        }
+        $this->clear_trip_share_cache( $trip_id );
+
+        wp_send_json_success();
     }
 
     private function sanitize_geocode_payload_json( string $raw_payload ): ?array {

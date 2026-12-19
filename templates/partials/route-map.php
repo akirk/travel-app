@@ -40,15 +40,8 @@ foreach ( $segments as $segment ) {
     }
 }
 
-$route_location_names = [];
-foreach ( $route_entries as $route_entry ) {
-    if ( ! in_array( $route_entry['location'], $route_location_names, true ) ) {
-        $route_location_names[] = $route_entry['location'];
-    }
-}
-
-// Coordinates this site already looked up, so a revisited trip draws at once.
-$known_locations = GeocodeCache::get_many( $route_location_names );
+// Coordinates belong to the individual itinerary endpoints.
+$known_locations = GeocodeCache::get_many( $route_entries );
 
 // Drawn rather than typed: the play and pause characters are missing or turn into emoji
 // depending on the font.
@@ -104,6 +97,7 @@ $leaflet_base_url = TRAVEL_APP_PLUGIN_URL . 'assets/vendor/leaflet/';
 wp_app_enqueue_style( 'travel-app-leaflet', $leaflet_base_url . 'leaflet.css', [], '1.9.4', $is_shared_map ? 'global' : 'travel-app' );
 wp_app_enqueue_script( 'travel-app-leaflet', $leaflet_base_url . 'leaflet.js', [], '1.9.4', false, $is_shared_map ? 'global' : 'travel-app' );
 $map_data = [
+    'tripId'   => $trip_id,
     'entries'  => array_values( $route_entries ),
     'seeded'   => (object) $known_locations,
     'i18n'     => $map_strings,

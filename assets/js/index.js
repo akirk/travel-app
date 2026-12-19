@@ -67,14 +67,43 @@
         return;
     }
 
+    var resetTimer = null;
+    var lastStatusMessage = '';
+
+    function setCopyStatus(message) {
+        if (!status) {
+            return;
+        }
+        if (!message) {
+            status.textContent = '';
+            return;
+        }
+        var announced = message === lastStatusMessage ? message + '\u00A0' : message;
+        lastStatusMessage = message;
+        status.textContent = announced;
+    }
+
     function confirmCopied() {
         button.textContent = (window.travelAppIndexData && window.travelAppIndexData.copied) || 'Copied!';
-        if (status) {
-            status.textContent = (window.travelAppIndexData && window.travelAppIndexData.calendarCopied) || 'Calendar subscription link copied.';
+        setCopyStatus((window.travelAppIndexData && window.travelAppIndexData.calendarCopied) || 'Calendar subscription link copied.');
+        if (resetTimer) {
+            window.clearTimeout(resetTimer);
         }
-        window.setTimeout(function() {
+        resetTimer = window.setTimeout(function() {
             button.textContent = (window.travelAppIndexData && window.travelAppIndexData.copyUrl) || 'Copy URL';
+            setCopyStatus('');
         }, 1800);
+    }
+
+    function reportCopyFailed() {
+        button.textContent = (window.travelAppIndexData && window.travelAppIndexData.copyUrl) || 'Copy URL';
+        setCopyStatus((window.travelAppIndexData && window.travelAppIndexData.copyFailed) || 'Copy failed.');
+        if (resetTimer) {
+            window.clearTimeout(resetTimer);
+        }
+        resetTimer = window.setTimeout(function() {
+            setCopyStatus('');
+        }, 2500);
     }
 
     button.addEventListener('click', function() {
@@ -84,14 +113,10 @@
         }
 
         if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(url).then(confirmCopied).catch(function() {
-                window.prompt((window.travelAppIndexData && window.travelAppIndexData.copyPrompt) || 'Copy this link:', url);
-                confirmCopied();
-            });
+            navigator.clipboard.writeText(url).then(confirmCopied).catch(reportCopyFailed);
             return;
         }
 
-        window.prompt((window.travelAppIndexData && window.travelAppIndexData.copyPrompt) || 'Copy this link:', url);
-        confirmCopied();
+        reportCopyFailed();
     });
 }());

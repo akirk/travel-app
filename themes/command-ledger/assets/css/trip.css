@@ -1355,3 +1355,35 @@ details.item summary::-webkit-details-marker { display: none; }
     text-decoration: underline;
     text-underline-offset: 0.15em;
 }
+.lodging-checker-error {
+    margin: 0;
+    color: var(--ledger-danger-ink);
+    font-size: 0.9rem;
+    font-weight: 650;
+}
+dialog.confirm-dialog {
+    width: min(420px, calc(100vw - 32px));
+    padding: 22px;
+    border: 1px solid var(--ledger-line-strong);
+    border-radius: 4px;
+    background: var(--ledger-paper);
+    color: var(--ledger-ink);
+}
+dialog.confirm-dialog:modal {
+    overscroll-behavior: contain;
+}
+dialog.confirm-dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: rgba(11, 17, 23, 0.62);
+}
+dialog.confirm-dialog h1 {
+    font-size: 1.15rem;
+    line-height: 1.3;
+    margin-bottom: 18px;
+}
+.confirm-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}

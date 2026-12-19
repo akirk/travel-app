@@ -555,13 +555,13 @@
             if (marker && marker.style.display !== 'none') {
                 window.scrollTo({
                     top: Math.max(0, marker.getBoundingClientRect().top + window.pageYOffset - getScrollOffset()),
-                    behavior: 'smooth'
+                    behavior: getScrollBehavior()
                 });
                 return;
             }
 
             if (currentItem) {
-                currentItem.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                currentItem.scrollIntoView({ behavior: getScrollBehavior(), block: 'center' });
             }
             return;
         }

@@ -80,6 +80,10 @@
             });
         }
 
+        function getScrollBehavior() {
+            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        }
+
         // Reuse the WordPress admin color scheme tones exposed as CSS custom properties.
         function appColor(token, fallback) {
             var value = getComputedStyle(root).getPropertyValue(token).trim();
@@ -882,7 +886,7 @@
                 });
                 startPlaying();
                 renderRoute();
-                root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
             }
 
             function exitPlayback() {
@@ -1317,7 +1321,7 @@
                         }
 
                         renderRoute();
-                        root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
                         return;
                     }
 
@@ -1329,7 +1333,7 @@
                             map.setView(marker.getLatLng(), Math.max(map.getZoom(), 11));
                         });
                         marker.openPopup();
-                        root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
                     }
 
                     return;

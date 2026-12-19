@@ -209,7 +209,7 @@ $travel_app->enqueue_template_assets(
         'calendarCopied'         => __( 'Calendar subscription link copied.', 'travel-app' ),
         'shareCopied'            => __( 'Share link copied.', 'travel-app' ),
         'shareFailed'            => __( 'The sharing change could not be saved.', 'travel-app' ),
-        'copyPrompt'             => __( 'Copy this link:', 'travel-app' ),
+        'copyFailed'             => __( 'Copy failed.', 'travel-app' ),
         'generating'             => __( 'Generating...', 'travel-app' ),
     ],
     $is_shared_timeline ? 'global' : ''
@@ -462,6 +462,7 @@ $travel_app->enqueue_template_assets(
                             </div>
                         <?php endforeach; ?>
                         <?php if ( empty( $quick_plan_segment ) ) : ?>
+                            <p class="lodging-checker-error" data-lodging-error role="alert" hidden></p>
                             <div class="lodging-checker-actions">
                                 <button type="button" data-lodging-prefill><?php esc_html_e( 'Add selected lodging', 'travel-app' ); ?></button>
                             </div>
@@ -1121,6 +1122,13 @@ $travel_app->enqueue_template_assets(
                 <div class="bottom-nav">
                     <a href="<?php echo esc_url( home_url( '/travel-app/' ) ); ?>"><?php esc_html_e( 'Back to Travel App', 'travel-app' ); ?></a>
                 </div>
+                <dialog class="confirm-dialog" id="travel-app-confirm-dialog" aria-labelledby="travel-app-confirm-title">
+                    <h1 id="travel-app-confirm-title" data-confirm-message></h1>
+                    <form method="dialog" class="confirm-dialog-actions">
+                        <button class="ghost-button" type="submit" value="cancel" autofocus><?php esc_html_e( 'Cancel', 'travel-app' ); ?></button>
+                        <button class="delete-button" type="submit" value="confirm"><?php esc_html_e( 'Delete', 'travel-app' ); ?></button>
+                    </form>
+                </dialog>
             <?php endif; ?>
         <?php endif; ?>
     </main>

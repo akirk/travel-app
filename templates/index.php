@@ -165,7 +165,7 @@ $travel_app->enqueue_template_assets(
         'copied'         => __( 'Copied!', 'travel-app' ),
         'calendarCopied' => __( 'Calendar subscription link copied.', 'travel-app' ),
         'copyUrl'        => __( 'Copy URL', 'travel-app' ),
-        'copyPrompt'     => __( 'Copy this link:', 'travel-app' ),
+        'copyFailed'     => __( 'Copy failed.', 'travel-app' ),
     ]
 );
 ?>

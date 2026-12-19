@@ -79,7 +79,7 @@
             return;
         }
         var announced = message === lastStatusMessage ? message + '\u00A0' : message;
-        lastStatusMessage = message;
+        lastStatusMessage = announced;
         status.textContent = announced;
     }
 

@@ -86,14 +86,14 @@
             if (days) {
                 duration.days = days;
             }
-            if (hours || days) {
+            if (hours) {
                 duration.hours = hours;
             }
             if (!days && minutes) {
                 duration.minutes = minutes;
             }
             try {
-                formatted = new Intl.DurationFormat(documentLocale(), { style: 'narrow' }).format(duration);
+                formatted = new Intl.DurationFormat('en', { style: 'narrow' }).format(duration);
             } catch (error) {
                 formatted = '';
             }
@@ -104,7 +104,7 @@
             if (days) {
                 parts.push(days + 'd');
             }
-            if (hours || days) {
+            if (hours) {
                 parts.push(hours + 'h');
             }
             if (!days && minutes) {

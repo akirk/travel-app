@@ -1,7 +1,3 @@
-    function getScrollBehavior() {
-        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
-    }
-
     (function() {
         var confirmedForms = new WeakSet();
         var pendingForm = null;
@@ -88,6 +84,10 @@
     })();
 
     (function() {
+        function getScrollBehavior() {
+            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        }
+
         var button = document.querySelector('[data-add-item-toggle]');
         var form = document.getElementById('add-item-form');
 
@@ -294,7 +294,7 @@
                 return;
             }
             var announced = message === lastStatusMessage ? message + '\u00A0' : message;
-            lastStatusMessage = message;
+            lastStatusMessage = announced;
             status.textContent = announced;
         }
 

@@ -91,5 +91,6 @@ test('formatDuration uses Intl.DurationFormat when available and handles past, f
     const { formatDuration } = clock('2026-11-26T12:00:00Z').clock;
     assert.equal(formatDuration(0), 'Now');
     assert.equal(formatDuration(90 * 60 * 1000), 'in 1h 30m');
+    assert.equal(formatDuration(48 * 60 * 60 * 1000), 'in 2d');
     assert.equal(formatDuration(-25 * 60 * 60 * 1000), '1d 1h ago');
 });

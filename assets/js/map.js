@@ -51,14 +51,12 @@
             expanded = value;
             root.classList.toggle('is-fullscreen', expanded);
             document.body.classList.toggle('has-route-map-fullscreen', expanded);
-            if (typeof root.setAttribute === 'function' && typeof root.removeAttribute === 'function') {
-                if (expanded) {
-                    root.setAttribute('role', 'dialog');
-                    root.setAttribute('aria-modal', 'true');
-                } else {
-                    root.removeAttribute('role');
-                    root.removeAttribute('aria-modal');
-                }
+            if (expanded) {
+                root.setAttribute('role', 'dialog');
+                root.setAttribute('aria-modal', 'true');
+            } else {
+                root.removeAttribute('role');
+                root.removeAttribute('aria-modal');
             }
             setOutsideInert(expanded);
             fullscreenButton.setAttribute('aria-pressed', String(expanded));
@@ -70,8 +68,7 @@
         }
         if (fullscreenButton) {
             fullscreenButton.addEventListener('click', function() { setExpanded(!expanded); });
-            var escapeTarget = typeof document.addEventListener === 'function' ? document : root;
-            escapeTarget.addEventListener('keydown', function(event) {
+            document.addEventListener('keydown', function(event) {
                 if (expanded && event.key === 'Escape') {
                     setExpanded(false);
                     event.preventDefault();

@@ -5,7 +5,7 @@
 - Requires at least: 6.0
 - Requires PHP: 7.4
 - Tested up to: 7.2
-- Stable tag: 1.2.0
+- Stable tag: 1.2.1
 - License: GPL-2.0-or-later
 - License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -85,6 +85,11 @@ visits do not query it again.
 3. A trip's day-by-day timeline, with lodging coverage and itinerary items grouped by day.
 
 ## Changelog
+
+### 1.2.1
+
+- Store cached map coordinates with individual itinerary entries and ignore stale
+  coordinates when a location changes.
 
 ### 1.2.0
 

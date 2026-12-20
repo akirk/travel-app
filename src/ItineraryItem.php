@@ -468,7 +468,6 @@ class ItineraryItem {
         }
 
         $sorted_rows_by_trip = [];
-        $active_post_ids = [];
         foreach ( $rows as $row ) {
             $pid = (int) $row->ID;
             if ( ! isset( $meta_by_post[ $pid ]['_travel_app_sort'] ) ) {
@@ -484,10 +483,9 @@ class ItineraryItem {
                 'sort' => (string) $meta_by_post[ $pid ]['_travel_app_sort'],
                 'id'   => $pid,
             ];
-            $active_post_ids[ $pid ] = $pid;
         }
 
-        $attachments_by_parent = $load_attachments ? self::attachments_for_post_ids( array_values( $active_post_ids ) ) : null;
+        $attachments_by_parent = $load_attachments ? self::attachments_for_term_taxonomy_ids( $tt_ids ) : null;
         $trip_url_prefix = home_url( '/travel-app/trip/' );
         $grouped = [];
 
@@ -558,15 +556,49 @@ class ItineraryItem {
         return ! is_wp_error( $trip_ids ) && ! empty( $trip_ids ) ? (int) $trip_ids[0] : 0;
     }
 
+    private static function attachments_for_term_taxonomy_ids( array $tt_ids ): array {
+        if ( empty( $tt_ids ) || ! isset( $GLOBALS['wpdb'] ) ) {
+            return [];
+        }
+
+        global $wpdb;
+        $tt_placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery avoids large post_parent IN lists when loading attachments for a trip's items.
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_parent IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$tt_placeholders})) ORDER BY post_date DESC", ...$tt_ids ) );
+
+        if ( empty( $rows ) || ! is_array( $rows ) ) {
+            return [];
+        }
+
+        $attachments = [];
+        $attachment_ids = [];
+        foreach ( $rows as $row ) {
+            $post = new \WP_Post( $row );
+            $attachments[] = $post;
+            $attachment_ids[] = (int) $post->ID;
+            if ( function_exists( 'wp_cache_add' ) ) {
+                wp_cache_add( (int) $post->ID, $row, 'posts' );
+            }
+        }
+
+        if ( function_exists( 'update_meta_cache' ) ) {
+            update_meta_cache( 'post', $attachment_ids );
+        }
+
+        $grouped = [];
+        foreach ( $attachments as $attachment ) {
+            $parent_id = (int) $attachment->post_parent;
+            $grouped[ $parent_id ][] = self::format_attachment( $attachment );
+        }
+
+        return $grouped;
+    }
+
     private static function attachments_for_posts( array $posts ): array {
         $post_ids = array_values( array_filter( array_map( static function( \WP_Post $post ): int {
             return (int) $post->ID;
         }, $posts ) ) );
 
-        return self::attachments_for_post_ids( $post_ids );
-    }
-
-    private static function attachments_for_post_ids( array $post_ids ): array {
         if ( empty( $post_ids ) ) {
             return [];
         }

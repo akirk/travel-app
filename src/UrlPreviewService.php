@@ -13,10 +13,6 @@ class UrlPreviewService {
         ];
     }
 
-    public function get_item_preview( int $item_id ): array {
-        return self::format_stored_preview( get_post_meta( $item_id, '_travel_app_url_preview', true ) );
-    }
-
     public static function format_stored_preview( $preview ): array {
         if ( ! is_array( $preview ) ) {
             return [];
@@ -29,10 +25,6 @@ class UrlPreviewService {
             'site_name'   => sanitize_text_field( (string) ( $preview['site_name'] ?? '' ) ),
             'url'         => esc_url_raw( (string) ( $preview['url'] ?? '' ) ),
         ];
-    }
-
-    public function get_item_preview_debug( int $item_id ): array {
-        return self::format_stored_preview_debug( get_post_meta( $item_id, '_travel_app_url_preview_debug', true ) );
     }
 
     public static function format_stored_preview_debug( $debug ): array {

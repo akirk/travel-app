@@ -8,8 +8,9 @@ class IcsParser {
     }
 
     public function parse( string $text ): array {
-        $calendar_title = $this->extract_calendar_title( $text );
-        $events = $this->extract_events( $text );
+        $unfolded_lines = $this->unfold_lines( $text );
+        $calendar_title = $this->extract_calendar_title( $unfolded_lines );
+        $events = $this->extract_events( $unfolded_lines );
         $segments = [];
         $overview_title = '';
 
@@ -102,8 +103,8 @@ class IcsParser {
         return $unfolded;
     }
 
-    private function extract_calendar_title( string $text ): string {
-        foreach ( $this->unfold_lines( $text ) as $line ) {
+    private function extract_calendar_title( array $lines ): string {
+        foreach ( $lines as $line ) {
             if ( 0 !== stripos( $line, 'X-WR-CALNAME:' ) ) {
                 continue;
             }
@@ -120,11 +121,11 @@ class IcsParser {
         return '';
     }
 
-    private function extract_events( string $text ): array {
+    private function extract_events( array $lines ): array {
         $events = [];
         $event = null;
 
-        foreach ( $this->unfold_lines( $text ) as $line ) {
+        foreach ( $lines as $line ) {
             if ( 0 === strcasecmp( $line, 'BEGIN:VEVENT' ) ) {
                 $event = [];
                 continue;

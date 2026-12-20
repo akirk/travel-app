@@ -300,6 +300,10 @@ class ItineraryItem {
 
     public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true, ?int $term_taxonomy_id = null ): array {
         $use_tt_id = null !== $term_taxonomy_id && $term_taxonomy_id > 0;
+        if ( $use_tt_id && isset( $GLOBALS['wpdb'] ) ) {
+            $grouped = self::fetch_by_term_taxonomy_ids( [ $term_taxonomy_id => $trip_id ], $load_attachments, $load_previews, true );
+            return $grouped[ $trip_id ] ?? [];
+        }
 
         $posts = get_posts( [
             'post_type'              => 'travel_app_item',
@@ -416,9 +420,10 @@ class ItineraryItem {
      * @param array<int,int> $tt_id_to_trip_id Map of term_taxonomy_id => trip_id.
      * @param bool           $load_attachments Whether to load item attachments.
      * @param bool           $load_previews    Whether to load URL preview metadata.
+     * @param bool           $prime_meta_cache Whether to populate WP's post_meta object cache for downstream lookups.
      * @return array<int,self[]> Items indexed by trip ID, sorted by _travel_app_sort ascending.
      */
-    private static function fetch_by_term_taxonomy_ids( array $tt_id_to_trip_id, bool $load_attachments, bool $load_previews ): array {
+    private static function fetch_by_term_taxonomy_ids( array $tt_id_to_trip_id, bool $load_attachments, bool $load_previews, bool $prime_meta_cache = false ): array {
         global $wpdb;
 
         $tt_ids = array_values( array_unique( array_filter( array_map( 'intval', array_keys( $tt_id_to_trip_id ) ), static function( int $id ): bool {
@@ -441,6 +446,7 @@ class ItineraryItem {
         $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$tt_placeholders}))", ...$tt_ids ), ARRAY_N );
 
         $meta_by_post = [];
+        $cache_by_post = $prime_meta_cache ? [] : null;
         if ( is_array( $meta_rows ) ) {
             foreach ( $meta_rows as $meta_row ) {
                 $pid = (int) $meta_row[0];
@@ -448,6 +454,16 @@ class ItineraryItem {
                 if ( ! isset( $meta_by_post[ $pid ][ $key ] ) ) {
                     $meta_by_post[ $pid ][ $key ] = $meta_row[2];
                 }
+                if ( null !== $cache_by_post ) {
+                    $cache_by_post[ $pid ][ $key ][] = $meta_row[2];
+                }
+            }
+        }
+
+        if ( null !== $cache_by_post && function_exists( 'wp_cache_add' ) ) {
+            foreach ( $rows as $row ) {
+                $pid = (int) $row->ID;
+                wp_cache_add( $pid, $cache_by_post[ $pid ] ?? [], 'post_meta' );
             }
         }
 

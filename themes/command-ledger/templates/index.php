@@ -115,47 +115,6 @@ $get_trip_url = static function( array $trip_data ): string {
     return home_url( '/travel-app/trip/' . absint( $trip_data['id'] ?? 0 ) . '/' );
 };
 
-$get_timeline_preview = static function( array $trip_data ) use ( $today ): array {
-    $segments = isset( $trip_data['segments'] ) && is_array( $trip_data['segments'] ) ? $trip_data['segments'] : [];
-    usort( $segments, static function( array $a, array $b ): int {
-        return strcmp(
-            trim( (string) ( $a['date'] ?? '' ) . ' ' . (string) ( $a['time'] ?? '' ) ),
-            trim( (string) ( $b['date'] ?? '' ) . ' ' . (string) ( $b['time'] ?? '' ) )
-        );
-    } );
-
-    $current = null;
-    $next = null;
-    foreach ( $segments as $segment ) {
-        $date = (string) ( $segment['date'] ?? '' );
-        if ( $date && $date <= $today ) {
-            $current = $segment;
-            continue;
-        }
-        if ( $date && $date >= $today ) {
-            $next = $segment;
-            break;
-        }
-    }
-
-    if ( ! $current && $segments ) {
-        $current = $segments[0];
-    }
-    if ( ! $next && $segments ) {
-        foreach ( $segments as $segment ) {
-            if ( $segment !== $current ) {
-                $next = $segment;
-                break;
-            }
-        }
-    }
-
-    return [
-        'current' => $current,
-        'next'    => $next,
-    ];
-};
-
 $travel_app->enqueue_command_ledger_template_assets(
     'index',
     true,

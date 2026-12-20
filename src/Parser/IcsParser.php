@@ -379,16 +379,6 @@ class IcsParser {
         return '' !== $title ? $title : __( 'Lodging', 'travel-app' );
     }
 
-    private function first_non_empty_segment_value( array $segments, string $key ): string {
-        foreach ( $segments as $segment ) {
-            if ( ! empty( $segment[ $key ] ) ) {
-                return (string) $segment[ $key ];
-            }
-        }
-
-        return '';
-    }
-
     private function infer_segment_type( string $text ): string {
         if ( preg_match( '/\b(lodging|hotel|check-in|checkout|check-out|airbnb|boardinghouse)\b/i', $text ) ) {
             return 'lodging';

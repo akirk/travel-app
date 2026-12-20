@@ -885,41 +885,7 @@ class App extends BaseApp {
         return $this->url_preview_service;
     }
 
-    protected function setup_storage(): void {
-        /*
-         * Prefer WordPress-native storage before custom tables:
-         * - Custom post types and post meta for content-like records.
-         * - Taxonomies, terms, and term meta for shared categories or labels.
-         * - User meta for per-user settings, preferences, and profile data.
-         *
-         * Use BaseStorage only when native entities do not fit, such as
-         * high-volume rows, relational data, or non-content records.
-         *
-         * If you do need custom tables:
-         *
-         * class TravelAppStorage extends BaseStorage {
-         *     protected function get_schema() {
-         *         $charset_collate = $this->wpdb->get_charset_collate();
-         *         return [
-         *             "CREATE TABLE {$this->wpdb->prefix}travel_app_items (
-         *                 id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-         *                 user_id bigint(20) unsigned NOT NULL,
-         *                 title varchar(255) NOT NULL,
-         *                 created_at datetime DEFAULT CURRENT_TIMESTAMP,
-         *                 PRIMARY KEY (id),
-         *                 KEY user_id (user_id)
-         *             ) $charset_collate;",
-         *         ];
-         *     }
-         * }
-         *
-         * Then in __construct(): $this->storage = new TravelAppStorage();
-         * And in activate():     $this->storage->create_tables();
-         */
-    }
-
     protected function setup_database(): void {
-        $this->setup_storage();
     }
 
     protected function setup_routes(): void {
@@ -4182,16 +4148,6 @@ class App extends BaseApp {
         return trim( $date_range . ( $duration_label ? ' · ' . $duration_label : '' ) );
     }
 
-    public function get_segment_date_time_range_label( array $segment, bool $include_duration = true ): string {
-        $date_range = $this->get_segment_date_range_label( $segment, $include_duration );
-        $time_range = $this->format_time_range_label(
-            (string) ( $segment['time'] ?? '' ),
-            (string) ( $segment['end_time'] ?? '' )
-        );
-
-        return trim( $date_range . ( $time_range ? ' ' . $time_range : '' ) );
-    }
-
     public function format_time_range_label( string $starts, string $ends = '' ): string {
         if ( '' !== $starts && '' !== $ends && $starts !== $ends ) {
             return $starts . ' - ' . $ends;
@@ -4627,9 +4583,5 @@ class App extends BaseApp {
         }
 
         wp_cache_flush();
-    }
-
-    public function deactivate(): void {
-        flush_rewrite_rules();
     }
 }

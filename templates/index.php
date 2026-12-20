@@ -165,7 +165,7 @@ $travel_app->enqueue_template_assets(
         'copied'         => __( 'Copied!', 'travel-app' ),
         'calendarCopied' => __( 'Calendar subscription link copied.', 'travel-app' ),
         'copyUrl'        => __( 'Copy URL', 'travel-app' ),
-        'copyPrompt'     => __( 'Copy this link:', 'travel-app' ),
+        'copyFailed'     => __( 'Copy failed.', 'travel-app' ),
     ]
 );
 ?>
@@ -174,6 +174,7 @@ $travel_app->enqueue_template_assets(
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
     <title><?php wp_app_the_title( __( 'Travel App', 'travel-app' ) ); ?></title>
     <?php remove_action( 'wp_head', '_wp_render_title_tag', 1 ); ?>
     <?php wp_app_head(); ?>
@@ -455,11 +456,13 @@ $travel_app->enqueue_template_assets(
                                 <?php else : ?>
                                     <p class="quick-plan-confirm"><?php esc_html_e( 'No matching existing travel plan was found for these fields.', 'travel-app' ); ?></p>
                                 <?php endif; ?>
-                                <label class="quick-plan-choice">
-                                    <input type="radio" name="quick_plan_target" value="new" <?php checked( empty( $quick_plan_matches ) ); ?>>
-                                    <span>
-                                        <strong><?php esc_html_e( 'Create a new travel plan', 'travel-app' ); ?></strong>
-                                        <?php esc_html_e( 'Use this item as the first entry.', 'travel-app' ); ?>
+                                <div class="quick-plan-choice">
+                                    <input id="quick_plan_target_new" type="radio" name="quick_plan_target" value="new" <?php checked( empty( $quick_plan_matches ) ); ?>>
+                                    <div class="quick-plan-choice-body">
+                                        <label for="quick_plan_target_new">
+                                            <strong><?php esc_html_e( 'Create a new travel plan', 'travel-app' ); ?></strong>
+                                            <?php esc_html_e( 'Use this item as the first entry.', 'travel-app' ); ?>
+                                        </label>
                                         <input type="text" name="quick_plan_trip_title" value="<?php echo esc_attr( $quick_plan_trip_title ); ?>" aria-label="<?php esc_attr_e( 'New travel plan title', 'travel-app' ); ?>">
                                         <?php if ( count( $delegated_owner_options ) > 1 ) : ?>
                                             <select name="travel_app_owner_user_id" aria-label="<?php esc_attr_e( 'Create travel plan for', 'travel-app' ); ?>">
@@ -470,13 +473,15 @@ $travel_app->enqueue_template_assets(
                                                 <?php endforeach; ?>
                                             </select>
                                         <?php endif; ?>
-                                    </span>
-                                </label>
+                                    </div>
+                                </div>
                                 <?php if ( count( $quick_plan_selectable_trips ) > 1 ) : ?>
-                                    <label class="quick-plan-choice">
-                                        <input type="radio" name="quick_plan_target" value="existing">
-                                        <span>
-                                            <strong><?php esc_html_e( 'Choose a current or upcoming trip', 'travel-app' ); ?></strong>
+                                    <div class="quick-plan-choice">
+                                        <input id="quick_plan_target_existing" type="radio" name="quick_plan_target" value="existing">
+                                        <div class="quick-plan-choice-body">
+                                            <label for="quick_plan_target_existing">
+                                                <strong><?php esc_html_e( 'Choose a current or upcoming trip', 'travel-app' ); ?></strong>
+                                            </label>
                                             <select name="quick_plan_existing_trip" data-quick-plan-existing-trip aria-label="<?php esc_attr_e( 'Current or upcoming trip', 'travel-app' ); ?>">
                                                 <?php foreach ( $quick_plan_selectable_trips as $trip_data ) : ?>
                                                     <option value="<?php echo esc_attr( (string) ( $trip_data['id'] ?? 0 ) ); ?>">
@@ -491,8 +496,8 @@ $travel_app->enqueue_template_assets(
                                                     </option>
                                                 <?php endforeach; ?>
                                             </select>
-                                        </span>
-                                    </label>
+                                        </div>
+                                    </div>
                                 <?php endif; ?>
                             </div>
                             <div class="quick-plan-actions">

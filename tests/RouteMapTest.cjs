@@ -62,18 +62,21 @@ test('shared map toggle updates visibility and asks the map to resize', () => {
     assert.equal(expanded, 'false');
 });
 
-test('fullscreen expands in place, hides the sidebar, and Escape restores the map', () => {
+test('fullscreen expands in place, marks outside siblings inert, and document Escape restores the map', () => {
     let click;
-    let keydown;
+    let docKeydown;
     let resized = 0;
     const classes = new Set();
     const bodyClasses = new Set();
     const classList = set => ({ toggle(name, enabled) { enabled ? set.add(name) : set.delete(name); } });
-    const attributes = {};
+    const buttonAttributes = {};
+    const rootAttributes = {};
+    const outsideSibling = { inert: false };
+    const alreadyInertSibling = { inert: true };
     const button = {
         dataset: { expandLabel: 'Expand map', collapseLabel: 'Restore map size' },
         addEventListener(name, handler) { click = handler; },
-        setAttribute(name, value) { attributes[name] = value; },
+        setAttribute(name, value) { buttonAttributes[name] = value; },
         focus() {}
     };
     const root = {
@@ -84,25 +87,37 @@ test('fullscreen expands in place, hides the sidebar, and Escape restores the ma
             if (selector === '[data-map-load]') return { addEventListener() {} };
             return null;
         },
-        addEventListener(name, handler) { keydown = handler; },
+        setAttribute(name, value) { rootAttributes[name] = value; },
+        removeAttribute(name) { delete rootAttributes[name]; },
         dispatchEvent() { resized++; }
     };
+    const body = { classList: classList(bodyClasses), children: [root, outsideSibling, alreadyInertSibling] };
+    root.parentElement = body;
     vm.runInNewContext(fs.readFileSync('assets/js/map.js', 'utf8'), {
         window: {}, Event,
         document: {
-            body: { classList: classList(bodyClasses) },
+            body,
+            addEventListener(name, handler) { if (name === 'keydown') docKeydown = handler; },
             querySelectorAll(selector) { return selector === '[data-route-map]' ? [root] : []; }
         }
     });
     click();
     assert.equal(classes.has('is-fullscreen'), true);
     assert.equal(bodyClasses.has('has-route-map-fullscreen'), true);
-    assert.equal(attributes['aria-pressed'], 'true');
-    assert.equal(attributes['aria-label'], 'Restore map size');
-    keydown({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
+    assert.equal(rootAttributes.role, 'dialog');
+    assert.equal(rootAttributes['aria-modal'], 'true');
+    assert.equal(outsideSibling.inert, true);
+    assert.equal(alreadyInertSibling.inert, true);
+    assert.equal(buttonAttributes['aria-pressed'], 'true');
+    assert.equal(buttonAttributes['aria-label'], 'Restore map size');
+    docKeydown({ key: 'Escape', preventDefault() {}, stopImmediatePropagation() {} });
     assert.equal(classes.has('is-fullscreen'), false);
     assert.equal(bodyClasses.has('has-route-map-fullscreen'), false);
-    assert.equal(attributes['aria-pressed'], 'false');
-    assert.equal(attributes['aria-label'], 'Expand map');
+    assert.equal(rootAttributes.role, undefined);
+    assert.equal(rootAttributes['aria-modal'], undefined);
+    assert.equal(outsideSibling.inert, false);
+    assert.equal(alreadyInertSibling.inert, true);
+    assert.equal(buttonAttributes['aria-pressed'], 'false');
+    assert.equal(buttonAttributes['aria-label'], 'Expand map');
     assert.equal(resized, 2);
 });

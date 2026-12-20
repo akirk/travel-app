@@ -500,13 +500,12 @@
     }
 
     function replaceContent(element, content) {
-        while (element.firstChild) {
-            element.removeChild(element.firstChild);
+        if (content) {
+            element.replaceChildren(content);
+            return;
         }
 
-        if (content) {
-            element.appendChild(content);
-        }
+        element.replaceChildren();
     }
 
     function renderInlineEditor(panel, segmentId) {
@@ -541,6 +540,10 @@
         return form;
     }
 
+    function getScrollBehavior() {
+        return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    }
+
     function bindInlineEditors() {
         document.querySelectorAll('[data-inline-edit-toggle]').forEach(function(button) {
             button.addEventListener('click', function() {
@@ -562,7 +565,7 @@
                     view.hidden = true;
                 }
                 panel.hidden = false;
-                panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                panel.scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
                 var titleInput = form.elements.segment_title;
                 if (titleInput) {
                     titleInput.focus();
@@ -588,7 +591,7 @@
             panel.hidden = true;
             if (view) {
                 view.hidden = false;
-                view.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                view.scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
             }
         });
     }

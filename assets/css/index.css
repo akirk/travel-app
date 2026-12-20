@@ -79,7 +79,9 @@ a { color: var(--wp-app-color-link); }
     font: inherit;
 }
 .import-panel textarea {
+    field-sizing: content;
     min-height: 118px;
+    max-block-size: 20lh;
     resize: vertical;
 }
 .quick-plan-fields {
@@ -100,7 +102,10 @@ a { color: var(--wp-app-color-link); }
     font-weight: 400;
 }
 .quick-plan-choice input[type="radio"] { width: auto; margin-top: 4px; }
-.quick-plan-choice input[type="text"] { margin-top: 6px; }
+.quick-plan-choice-body { flex: 1; min-width: 0; }
+.quick-plan-choice-body label { font-weight: 400; cursor: pointer; }
+.quick-plan-choice input[type="text"],
+.quick-plan-choice select { margin-top: 6px; }
 .quick-plan-choice strong { display: block; overflow-wrap: anywhere; }
 .quick-plan-confirm { color: var(--wp-app-color-muted); font-size: 0.9rem; }
 .quick-plan-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }

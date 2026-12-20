@@ -5,7 +5,6 @@
         var entries = data.entries || [];
         var seeded = data.seeded || {};
         var i18n = data.i18n || {};
-        var icons = data.icons || {};
         var demoMode = Boolean(data.demoMode);
         var ajax = data.ajax || {};
         var status = root.querySelector('[data-map-status]');
@@ -26,10 +25,40 @@
         var consent = root.querySelector('[data-map-consent]');
         var fullscreenButton = root.querySelector('[data-map-fullscreen]');
         var expanded = false;
+        var inertSiblings = [];
+        function setOutsideInert(active) {
+            if (!active) {
+                inertSiblings.forEach(function(sibling) {
+                    sibling.inert = false;
+                });
+                inertSiblings = [];
+                return;
+            }
+            var node = root;
+            while (node && node.parentElement && node !== document.body) {
+                var children = node.parentElement.children || [];
+                for (var i = 0; i < children.length; i++) {
+                    var sibling = children[i];
+                    if (sibling !== node && !sibling.inert) {
+                        sibling.inert = true;
+                        inertSiblings.push(sibling);
+                    }
+                }
+                node = node.parentElement;
+            }
+        }
         function setExpanded(value) {
             expanded = value;
             root.classList.toggle('is-fullscreen', expanded);
             document.body.classList.toggle('has-route-map-fullscreen', expanded);
+            if (expanded) {
+                root.setAttribute('role', 'dialog');
+                root.setAttribute('aria-modal', 'true');
+            } else {
+                root.removeAttribute('role');
+                root.removeAttribute('aria-modal');
+            }
+            setOutsideInert(expanded);
             fullscreenButton.setAttribute('aria-pressed', String(expanded));
             var label = expanded ? fullscreenButton.dataset.collapseLabel : fullscreenButton.dataset.expandLabel;
             fullscreenButton.setAttribute('aria-label', label);
@@ -39,13 +68,17 @@
         }
         if (fullscreenButton) {
             fullscreenButton.addEventListener('click', function() { setExpanded(!expanded); });
-            root.addEventListener('keydown', function(event) {
+            document.addEventListener('keydown', function(event) {
                 if (expanded && event.key === 'Escape') {
                     setExpanded(false);
                     event.preventDefault();
                     event.stopImmediatePropagation();
                 }
             });
+        }
+
+        function getScrollBehavior() {
+            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
         }
 
         // Reuse the WordPress admin color scheme tones exposed as CSS custom properties.
@@ -108,9 +141,45 @@
                     });
             }
 
-            function maskAttr(type, key) {
+            function maskAttrName(type, key) {
                 key = String(key || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
-                return ' data-' + type + (key ? '-' + key : '');
+                return 'data-' + type + (key ? '-' + key : '');
+            }
+
+            function maskAttr(type, key) {
+                return ' ' + maskAttrName(type, key);
+            }
+
+            function setMaskAttr(node, type, key) {
+                node.setAttribute(maskAttrName(type, key), '');
+            }
+
+            function createPlaybackIcon(kind) {
+                var svgNs = 'http://www.w3.org/2000/svg';
+                var svg = document.createElementNS(svgNs, 'svg');
+                svg.setAttribute('class', 'playback-icon');
+                svg.setAttribute('viewBox', '0 0 12 12');
+                svg.setAttribute('aria-hidden', 'true');
+                svg.setAttribute('focusable', 'false');
+
+                if (kind === 'pause') {
+                    [2.4, 6.9].forEach(function(x) {
+                        var rect = document.createElementNS(svgNs, 'rect');
+                        rect.setAttribute('x', String(x));
+                        rect.setAttribute('y', '1.5');
+                        rect.setAttribute('width', '2.7');
+                        rect.setAttribute('height', '9');
+                        rect.setAttribute('fill', 'currentColor');
+                        svg.appendChild(rect);
+                    });
+                    return svg;
+                }
+
+                var path = document.createElementNS(svgNs, 'path');
+                path.setAttribute('d', 'M2.6 1.4 10.2 6l-7.6 4.6Z');
+                path.setAttribute('fill', 'currentColor');
+                svg.appendChild(path);
+                return svg;
             }
 
             function wait(milliseconds) {
@@ -556,14 +625,29 @@
                 };
             }
 
-            function placeList(step) {
-                return step.points.map(function(point) {
+            function buildPlaceNodes(step) {
+                var fragment = document.createDocumentFragment();
+
+                step.points.forEach(function(point, position) {
+                    if (position > 0) {
+                        fragment.appendChild(document.createTextNode(' '));
+                        var arrow = document.createElement('span');
+                        arrow.className = 'playback-arrow';
+                        arrow.setAttribute('aria-hidden', 'true');
+                        arrow.textContent = '\u2192';
+                        fragment.appendChild(arrow);
+                        fragment.appendChild(document.createTextNode(' '));
+                    }
+
                     var entry = point.entry;
                     var key = String(entry.id || point.index);
+                    var place = document.createElement('span');
+                    setMaskAttr(place, 'place', key + (entry.is_end ? '-end-location' : '-location'));
+                    place.textContent = entry.location || '';
+                    fragment.appendChild(place);
+                });
 
-                    return '<span' + maskAttr('place', key + (entry.is_end ? '-end-location' : '-location')) + '>'
-                        + escapeHtml(entry.location || '') + '</span>';
-                }).join(' <span class="playback-arrow" aria-hidden="true">&#x2192;</span> ');
+                return fragment;
             }
 
             function stepCard(node, step, role, previous) {
@@ -571,10 +655,16 @@
                     return;
                 }
 
-                if (!step) {
-                    node.innerHTML = '<div class="playback-role">' + escapeHtml(role) + '</div>';
+                var isCurrent = 'BUTTON' !== node.tagName;
+                var lineTag = isCurrent ? 'div' : 'span';
+                var roleNode = document.createElement(lineTag);
+                roleNode.className = 'playback-role';
+                roleNode.textContent = role || '';
 
-                    if ('BUTTON' === node.tagName) {
+                if (!step) {
+                    node.replaceChildren(roleNode);
+
+                    if (!isCurrent) {
                         node.disabled = true;
                     }
 
@@ -585,11 +675,8 @@
                 var points = step.points;
                 var key = String(entry.id || points[0].index);
                 var dateTime = [entry.date, entry.time].filter(Boolean).join(' ');
-                // The kind only says something when a step is an arrival on its own.
                 var kind = 1 === points.length && entry.is_end ? entry.kind : '';
                 var meta = [entry.type, kind, dateTime].filter(Boolean).join(' · ');
-                var title = '<span' + maskAttr('title', key + '-item') + '>' + escapeHtml(entry.title || i18n.untitled) + '</span>';
-                var isCurrent = 'BUTTON' !== node.tagName;
                 var distance = 0;
                 var legLabel = '';
 
@@ -601,16 +688,53 @@
                     legLabel = i18n.leg;
                 }
 
-                node.innerHTML = [
-                    '<div class="playback-role">' + escapeHtml(role) + '</div>',
-                    '<div class="playback-title">' + (isCurrent && entry.url ? '<a href="' + encodeURI(entry.url) + '">' + title + '</a>' : title) + '</div>',
-                    meta ? '<div class="playback-meta">' + escapeHtml(meta) + '</div>' : '',
-                    '<div class="playback-place">' + placeList(step) + '</div>',
-                    isCurrent && entry.details ? '<div class="playback-details"' + maskAttr('text', key + '-details') + '>' + escapeHtml(entry.details) + '</div>' : '',
-                    distance ? '<div class="playback-leg">' + escapeHtml(format(legLabel, [ distance ])) + '</div>' : ''
-                ].join('');
+                var children = [ roleNode ];
 
-                if ('BUTTON' === node.tagName) {
+                var titleLine = document.createElement(lineTag);
+                titleLine.className = 'playback-title';
+                var titleText = document.createElement('span');
+                setMaskAttr(titleText, 'title', key + '-item');
+                titleText.textContent = entry.title || i18n.untitled;
+                if (isCurrent && entry.url) {
+                    var titleLink = document.createElement('a');
+                    titleLink.href = entry.url;
+                    titleLink.appendChild(titleText);
+                    titleLine.appendChild(titleLink);
+                } else {
+                    titleLine.appendChild(titleText);
+                }
+                children.push(titleLine);
+
+                if (meta) {
+                    var metaLine = document.createElement(lineTag);
+                    metaLine.className = 'playback-meta';
+                    metaLine.textContent = meta;
+                    children.push(metaLine);
+                }
+
+                var placeLine = document.createElement(lineTag);
+                placeLine.className = 'playback-place';
+                placeLine.appendChild(buildPlaceNodes(step));
+                children.push(placeLine);
+
+                if (isCurrent && entry.details) {
+                    var detailsLine = document.createElement(lineTag);
+                    detailsLine.className = 'playback-details';
+                    setMaskAttr(detailsLine, 'text', key + '-details');
+                    detailsLine.textContent = entry.details;
+                    children.push(detailsLine);
+                }
+
+                if (distance) {
+                    var legLine = document.createElement(lineTag);
+                    legLine.className = 'playback-leg';
+                    legLine.textContent = format(legLabel, [ distance ]);
+                    children.push(legLine);
+                }
+
+                node.replaceChildren.apply(node, children);
+
+                if (!isCurrent) {
                     node.disabled = false;
                 }
 
@@ -672,7 +796,10 @@
                         ? i18n.pause
                         : (step >= steps.length - 1 ? i18n.replay : i18n.resume);
 
-                    playbackToggle.innerHTML = (playback.playing ? icons.pause : icons.play) + escapeHtml(label);
+                    playbackToggle.replaceChildren(
+                        createPlaybackIcon(playback.playing ? 'pause' : 'play'),
+                        document.createTextNode(label || '')
+                    );
                 }
             }
 
@@ -756,7 +883,7 @@
                 });
                 startPlaying();
                 renderRoute();
-                root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
             }
 
             function exitPlayback() {
@@ -869,19 +996,20 @@
 
                     if (pick.getAttribute('data-route-signature') !== signature) {
                         pick.setAttribute('data-route-signature', signature);
-                        pick.innerHTML = '';
 
                         var auto = document.createElement('option');
                         auto.value = '';
                         auto.textContent = i18n.auto_pick;
-                        pick.appendChild(auto);
+                        var optionNodes = [ auto ];
 
                         options.forEach(function(option, position) {
                             var choice = document.createElement('option');
                             choice.value = option.label;
                             choice.textContent = demoMode ? format(i18n.pick_number, [ position + 1 ]) : option.label;
-                            pick.appendChild(choice);
+                            optionNodes.push(choice);
                         });
+
+                        pick.replaceChildren.apply(pick, optionNodes);
                     }
 
                     pick.value = picks[entry.location] || '';
@@ -1190,7 +1318,7 @@
                         }
 
                         renderRoute();
-                        root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
                         return;
                     }
 
@@ -1202,7 +1330,7 @@
                             map.setView(marker.getLatLng(), Math.max(map.getZoom(), 11));
                         });
                         marker.openPopup();
-                        root.querySelector('.map-shell').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                        root.querySelector('.map-shell').scrollIntoView({ behavior: getScrollBehavior(), block: 'nearest' });
                     }
 
                     return;

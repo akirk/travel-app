@@ -1,9 +1,54 @@
     (function() {
+        var confirmedForms = new WeakSet();
+        var pendingForm = null;
+        var dialog = document.getElementById('travel-app-confirm-dialog');
+        var messageNode = dialog ? dialog.querySelector('[data-confirm-message]') : null;
+
+        if (dialog) {
+            dialog.addEventListener('close', function() {
+                var confirmed = dialog.returnValue === 'confirm';
+                var form = pendingForm;
+                dialog.returnValue = '';
+                pendingForm = null;
+
+                if (!confirmed || !form) {
+                    return;
+                }
+
+                confirmedForms.add(form);
+                if (typeof form.requestSubmit === 'function') {
+                    form.requestSubmit();
+                } else {
+                    form.submit();
+                }
+            });
+        }
+
         document.addEventListener('submit', function(event) {
             var form = event.target && event.target.closest ? event.target.closest('form[data-confirm]') : null;
             var message = form ? form.getAttribute('data-confirm') : '';
 
-            if (message && !window.confirm(message)) {
+            if (!message) {
+                return;
+            }
+
+            if (confirmedForms.has(form)) {
+                confirmedForms.delete(form);
+                return;
+            }
+
+            if (dialog && typeof dialog.showModal === 'function') {
+                event.preventDefault();
+                pendingForm = form;
+                if (messageNode) {
+                    messageNode.textContent = message;
+                }
+                dialog.returnValue = '';
+                dialog.showModal();
+                return;
+            }
+
+            if (!window.confirm(message)) {
                 event.preventDefault();
             }
         });
@@ -39,6 +84,10 @@
     })();
 
     (function() {
+        function getScrollBehavior() {
+            return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        }
+
         var button = document.querySelector('[data-add-item-toggle]');
         var form = document.getElementById('add-item-form');
 
@@ -72,7 +121,7 @@
             }
 
             openAddItemForm(false);
-            form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            form.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
         });
 
         document.querySelectorAll('[data-lodging-prefill]').forEach(function(prefillButton) {
@@ -128,13 +177,23 @@
                     return;
                 }
 
+                var errorNode = checkerBox ? checkerBox.querySelector('[data-lodging-error]') : null;
                 var hasGap = selected.some(function(night, index) {
                     return index > 0 && dateValueDays(night.date) - dateValueDays(selected[index - 1].date) !== 1;
                 });
 
                 if (hasGap) {
-                    window.alert((window.travelAppTripData && window.travelAppTripData.continuousLodgingRange) || 'Select one continuous lodging date range.');
+                    var gapMessage = (window.travelAppTripData && window.travelAppTripData.continuousLodgingRange) || 'Select one continuous lodging date range.';
+                    if (errorNode) {
+                        errorNode.textContent = gapMessage;
+                        errorNode.hidden = false;
+                    }
                     return;
+                }
+
+                if (errorNode) {
+                    errorNode.textContent = '';
+                    errorNode.hidden = true;
                 }
 
                 var startDate = selected[0].date;
@@ -169,7 +228,7 @@
                 } else if (detailsInput && detailsInput.value.indexOf(': ') !== -1) {
                     detailsInput.value = '';
                 }
-                form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                form.scrollIntoView({ behavior: getScrollBehavior(), block: 'start' });
                 if (titleInput) {
                     titleInput.focus();
                     titleInput.select();
@@ -179,6 +238,19 @@
 
         var lodgingCheckerToggle = document.querySelector('[data-lodging-checker-toggle]');
         var lodgingCheckerBox = document.querySelector('[data-lodging-checker-box]');
+
+        if (lodgingCheckerBox) {
+            lodgingCheckerBox.addEventListener('change', function(event) {
+                if (!event.target || !event.target.matches || !event.target.matches('[data-lodging-night]')) {
+                    return;
+                }
+                var errorNode = lodgingCheckerBox.querySelector('[data-lodging-error]');
+                if (errorNode) {
+                    errorNode.textContent = '';
+                    errorNode.hidden = true;
+                }
+            });
+        }
 
         if (lodgingCheckerToggle && lodgingCheckerBox) {
             lodgingCheckerToggle.addEventListener('click', function() {
@@ -207,15 +279,23 @@
         var removeButtons = Array.prototype.slice.call(control.querySelectorAll('[data-share-remove]'));
         var status = control.querySelector('[data-share-status]');
         var copyResetTimers = {};
+        var lastStatusMessage = '';
 
         copyButtons.forEach(function(button) {
             button.setAttribute('data-share-default-text', button.textContent);
         });
 
         function setStatus(message) {
-            if (status) {
-                status.textContent = message || '';
+            if (!status) {
+                return;
             }
+            if (!message) {
+                status.textContent = '';
+                return;
+            }
+            var announced = message === lastStatusMessage ? message + '\u00A0' : message;
+            lastStatusMessage = announced;
+            status.textContent = announced;
         }
 
         function setBusy(isBusy) {
@@ -275,7 +355,23 @@
 
             copyResetTimers[timerKey] = window.setTimeout(function() {
                 resetCopyButton(mode);
+                setStatus('');
             }, 1800);
+        }
+
+        function reportCopyFailed(button) {
+            var mode = button.getAttribute('data-share-mode') || 'fellow';
+            var timerKey = getShareButtonKey(button);
+            resetCopyButton(mode);
+            setStatus((window.travelAppTripData && window.travelAppTripData.copyFailed) || 'Copy failed.');
+
+            if (copyResetTimers[timerKey]) {
+                window.clearTimeout(copyResetTimers[timerKey]);
+            }
+
+            copyResetTimers[timerKey] = window.setTimeout(function() {
+                setStatus('');
+            }, 2500);
         }
 
         function requestShareAction(action, mode) {
@@ -330,13 +426,11 @@
                 return navigator.clipboard.writeText(url).then(function() {
                     confirmCopied(button);
                 }).catch(function() {
-                    window.prompt((window.travelAppTripData && window.travelAppTripData.copyPrompt) || 'Copy this link:', url);
-                    confirmCopied(button);
+                    reportCopyFailed(button);
                 });
             }
 
-            window.prompt((window.travelAppTripData && window.travelAppTripData.copyPrompt) || 'Copy this link:', url);
-            confirmCopied(button);
+            reportCopyFailed(button);
             return Promise.resolve();
         }
 

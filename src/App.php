@@ -344,6 +344,7 @@ class App extends BaseApp {
 
     public function enqueue_command_ledger_assets(): void {
         $this->enqueue_shared_assets( 'themes/command-ledger/assets', 'travel-app-command-ledger' );
+        $this->enqueue_command_ledger_template_assets( 'map', false, '', [], 'global' );
         add_action( 'wp_app_head', [ $this, 'print_command_ledger_palette_styles' ] );
     }
 

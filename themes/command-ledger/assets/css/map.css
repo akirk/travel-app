@@ -1,0 +1,58 @@
+@import url("palette.css");
+
+/* Loaded only for Command Ledger; shared map markup stays theme independent. */
+body.route-map-page,
+.travel-route-map.travel-route-map {
+    --wp-app-color-background: var(--ledger-page);
+    --wp-app-color-surface: var(--ledger-paper);
+    --wp-app-color-surface-alt: var(--ledger-raised);
+    --wp-app-color-text: var(--ledger-ink);
+    --wp-app-color-muted: var(--ledger-muted);
+    --wp-app-color-border: var(--ledger-line);
+    --wp-app-color-link: var(--ledger-signal-ink);
+    --wp-app-color-primary: var(--ledger-signal);
+    --wp-app-color-on-primary: var(--ledger-on-signal);
+    --travel-app-color-danger: var(--ledger-danger-ink);
+}
+.route-map-page main { max-width: 1180px; }
+.travel-route-map.travel-route-map .map-shell,
+.travel-route-map.travel-route-map .map-status,
+.travel-route-map.travel-route-map .playback-step,
+.travel-route-map.travel-route-map .playback-controls button,
+.travel-route-map.travel-route-map .route-list-actions button,
+.travel-route-map.travel-route-map .route-item,
+.travel-route-map.travel-route-map .map-fullscreen-button { border-radius: 4px; }
+.travel-route-map.travel-route-map .playback-now,
+.travel-route-map.travel-route-map .route-item[data-route-current] {
+    border-color: var(--ledger-signal-ink);
+    background: var(--ledger-current);
+}
+.travel-route-map.travel-route-map .route-item-check input { accent-color: var(--ledger-signal-ink); }
+.travel-route-map.travel-route-map .route-item-pick select {
+    border: 1px solid var(--ledger-field-border);
+    border-radius: 4px;
+    padding: 8px;
+    background: var(--ledger-field);
+    color: var(--ledger-field-text);
+}
+.travel-route-map.travel-route-map .map-consent button {
+    border: 1px solid var(--ledger-signal);
+    border-radius: 4px;
+    padding: 10px 16px;
+    background: var(--ledger-signal);
+    color: var(--ledger-on-signal);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+}
+.travel-route-map.travel-route-map .leaflet-popup-content-wrapper,
+.travel-route-map.travel-route-map .leaflet-popup-tip,
+.travel-route-map.travel-route-map .leaflet-bar a {
+    background: var(--ledger-paper);
+    color: var(--ledger-ink);
+}
+.travel-route-map.travel-route-map .leaflet-container a.leaflet-popup-close-button { color: var(--ledger-muted); }
+.travel-route-map.travel-route-map :focus-visible {
+    outline: 2px solid var(--ledger-signal-ink);
+    outline-offset: 3px;
+}

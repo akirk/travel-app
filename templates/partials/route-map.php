@@ -111,7 +111,7 @@ $map_data = [
 $travel_app->enqueue_template_assets( 'map', true, '', [], $is_shared_map ? 'global' : '' );
 
 ?>
-<div class="travel-route-map<?php echo $is_embedded_map ? ' travel-route-map-compact' : ''; ?>" data-route-map tabindex="-1">
+<div class="travel-route-map<?php echo $is_embedded_map ? ' travel-route-map-compact' : ''; ?>" data-route-map tabindex="-1" aria-label="<?php esc_attr_e( 'Route map', 'travel-app' ); ?>">
     <template data-route-map-data><?php echo esc_html( wp_json_encode( $map_data ) ); ?></template>
         <section class="map-shell" aria-label="<?php esc_attr_e( 'Route map', 'travel-app' ); ?>">
             <button type="button" class="map-fullscreen-button" data-map-fullscreen aria-pressed="false" aria-label="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" title="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" data-expand-label="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" data-collapse-label="<?php esc_attr_e( 'Restore map size', 'travel-app' ); ?>">
@@ -149,7 +149,7 @@ $travel_app->enqueue_template_assets( 'map', true, '', [], $is_shared_map ? 'glo
             </div>
         </div>
 
-        <p class="map-status" data-map-status><?php esc_html_e( 'Map services load only after you choose Load Map.', 'travel-app' ); ?></p>
+        <p class="map-status" data-map-status role="status" aria-live="polite"><?php esc_html_e( 'Map services load only after you choose Load Map.', 'travel-app' ); ?></p>
 
         <?php if ( $route_entries ) : ?>
         <section class="route-list" aria-label="<?php esc_attr_e( 'Waypoints', 'travel-app' ); ?>">
@@ -175,6 +175,17 @@ $travel_app->enqueue_template_assets( 'map', true, '', [], $is_shared_map ? 'glo
                     <li class="route-item" data-route-item="<?php echo esc_attr( (string) $route_index ); ?>">
                         <label class="route-item-check">
                             <input type="checkbox" checked data-route-toggle="<?php echo esc_attr( (string) $route_index ); ?>">
+                            <span class="screen-reader-text">
+                                <?php
+                                echo esc_html(
+                                    sprintf(
+                                        /* translators: %s: waypoint title. */
+                                        __( 'Show %s on map', 'travel-app' ),
+                                        $route_entry['title']
+                                    )
+                                );
+                                ?>
+                            </span>
                             <span class="route-item-number" data-route-number aria-hidden="true">-</span>
                         </label>
                         <div class="route-item-body">

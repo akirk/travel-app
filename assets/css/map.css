@@ -17,6 +17,8 @@
     color: var(--wp-app-color-text);
 }
 .route-map-page main { max-width: 1100px; margin: 0 auto; padding: 32px 18px 56px; }
+.route-map-page .back-link,
+.route-map-page .back-link:visited,
 .travel-route-map a { color: var(--wp-app-color-link); }
 .route-map-page h1,
 .travel-route-map p { margin-top: 0; }

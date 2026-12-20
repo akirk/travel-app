@@ -111,7 +111,7 @@ $map_data = [
 $travel_app->enqueue_template_assets( 'map', true, '', [], $is_shared_map ? 'global' : '' );
 
 ?>
-<div class="travel-route-map<?php echo $is_embedded_map ? ' travel-route-map-compact' : ''; ?>" data-route-map tabindex="-1">
+<div class="travel-route-map<?php echo $is_embedded_map ? ' travel-route-map-compact' : ''; ?>" data-route-map tabindex="-1" aria-label="<?php esc_attr_e( 'Route map', 'travel-app' ); ?>">
     <template data-route-map-data><?php echo esc_html( wp_json_encode( $map_data ) ); ?></template>
         <section class="map-shell" aria-label="<?php esc_attr_e( 'Route map', 'travel-app' ); ?>">
             <button type="button" class="map-fullscreen-button" data-map-fullscreen aria-pressed="false" aria-label="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" title="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" data-expand-label="<?php esc_attr_e( 'Expand map', 'travel-app' ); ?>" data-collapse-label="<?php esc_attr_e( 'Restore map size', 'travel-app' ); ?>">

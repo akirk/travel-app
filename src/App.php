@@ -14,6 +14,8 @@ class App extends BaseApp {
 
     private static $instance = null;
     private $url_preview_service = null;
+    private $date_label_format_cache = [];
+    private $date_label_cache = [];
 
     public static function get_instance(): self {
         if ( null === self::$instance ) {
@@ -2746,16 +2748,22 @@ class App extends BaseApp {
 
         $entries = [];
         $journal_ids = get_posts( [
-            'post_type'      => 'travel_app_journal',
-            'post_status'    => [ 'draft', 'private', 'publish', 'future', 'pending' ],
-            'author'         => get_current_user_id(),
-            'fields'         => 'ids',
-            'posts_per_page' => -1,
+            'post_type'              => 'travel_app_journal',
+            'post_status'            => [ 'draft', 'private', 'publish', 'future', 'pending' ],
+            'author'                 => get_current_user_id(),
+            'fields'                 => 'ids',
+            'posts_per_page'         => -1,
+            'no_found_rows'          => true,
+            'update_post_term_cache' => false,
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Journal entries are related to trips through post meta so they remain normal WordPress posts.
-            'meta_key'       => '_travel_app_trip_id',
+            'meta_key'               => '_travel_app_trip_id',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- The matching meta value is required to load entries for a single trip.
-            'meta_value'     => (string) $trip_id,
+            'meta_value'             => (string) $trip_id,
         ] );
+
+        if ( ! empty( $journal_ids ) && function_exists( 'update_meta_cache' ) ) {
+            update_meta_cache( 'post', array_map( 'intval', $journal_ids ) );
+        }
 
         foreach ( $journal_ids as $journal_id ) {
             $date = (string) get_post_meta( (int) $journal_id, '_travel_app_date', true );
@@ -3740,10 +3748,16 @@ class App extends BaseApp {
 
     private function render_user_trips_ics( int $user_id, string $calendar_name ): string {
         $trip_objects = Trip::for_user( $user_id );
-        $trip_ids = array_map( static function( Trip $trip ): int {
-            return $trip->id;
-        }, $trip_objects );
-        $items_by_trip = ItineraryItem::get_for_trips( $trip_ids, false, false );
+        $trip_ids = [];
+        $tt_id_to_trip_id = [];
+        foreach ( $trip_objects as $trip ) {
+            $trip_ids[] = $trip->id;
+            $tt_id = $trip->term_taxonomy_id();
+            if ( $tt_id > 0 ) {
+                $tt_id_to_trip_id[ $tt_id ] = $trip->id;
+            }
+        }
+        $items_by_trip = ItineraryItem::get_for_trips( $trip_ids, false, false, $tt_id_to_trip_id );
 
         $trips = [];
         foreach ( $trip_objects as $trip ) {
@@ -4051,20 +4065,40 @@ class App extends BaseApp {
         return $this->format_date_range_label( $starts, $ends );
     }
 
+    private function maybe_reset_request_caches(): void {
+        if ( function_exists( 'wp_cache_get' ) && ! wp_cache_get( 'active', 'travel_app_request' ) ) {
+            $this->date_label_format_cache = [];
+            $this->date_label_cache = [];
+            wp_cache_set( 'active', 1, 'travel_app_request' );
+        }
+    }
+
     public function format_date_label( string $date, bool $include_year = true ): string {
+        $this->maybe_reset_request_caches();
+        $format = $this->get_date_label_format( $include_year );
+        $cache_key = $format . '|' . $date;
+        if ( isset( $this->date_label_cache[ $cache_key ] ) ) {
+            return $this->date_label_cache[ $cache_key ];
+        }
+
         $timestamp = strtotime( $date . ' 12:00:00' );
         if ( false === $timestamp ) {
             return $date;
         }
 
-        return wp_date( $this->get_date_label_format( $include_year ), $timestamp );
+        $this->date_label_cache[ $cache_key ] = wp_date( $format, $timestamp );
+
+        return $this->date_label_cache[ $cache_key ];
     }
 
     private function get_date_label_format( bool $include_year = true, bool $include_weekday = true ): string {
-        $format = (string) get_option( 'date_format' );
-        if ( '' === $format ) {
-            $format = 'F j, Y';
+        $raw_format = (string) get_option( 'date_format' );
+        $cache_key = $raw_format . '|' . (int) $include_year . '|' . (int) $include_weekday;
+        if ( isset( $this->date_label_format_cache[ $cache_key ] ) ) {
+            return $this->date_label_format_cache[ $cache_key ];
         }
+
+        $format = '' !== $raw_format ? $raw_format : 'F j, Y';
 
         if ( ! $include_year ) {
             $format = $this->remove_year_from_date_format( $format );
@@ -4073,6 +4107,8 @@ class App extends BaseApp {
         if ( $include_weekday && ! $this->date_format_has_unescaped_character( $format, [ 'D', 'l' ] ) ) {
             $format = 'l, ' . $format;
         }
+
+        $this->date_label_format_cache[ $cache_key ] = $format;
 
         return $format;
     }

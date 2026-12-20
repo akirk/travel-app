@@ -281,8 +281,9 @@ class ItineraryItem {
         return new self( $post, $trip_id );
     }
 
-    public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true ): array {
+    public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true, ?int $term_taxonomy_id = null ): array {
         $user_id = $user_id ?? get_current_user_id();
+        $use_tt_id = null !== $term_taxonomy_id && $term_taxonomy_id > 0;
 
         $posts = get_posts( [
             'post_type'              => 'travel_app_item',
@@ -298,8 +299,8 @@ class ItineraryItem {
             'tax_query'              => [
                 [
                     'taxonomy' => 'travel_app_trip',
-                    'field'    => 'term_id',
-                    'terms'    => [ $trip_id ],
+                    'field'    => $use_tt_id ? 'term_taxonomy_id' : 'term_id',
+                    'terms'    => [ $use_tt_id ? $term_taxonomy_id : $trip_id ],
                 ],
             ],
         ] );
@@ -325,7 +326,7 @@ class ItineraryItem {
      * @param bool  $load_previews    Whether to load URL preview metadata.
      * @return array<int,self[]> Items indexed by trip ID.
      */
-    public static function get_for_trips( array $trip_ids, bool $load_attachments = false, bool $load_previews = false ): array {
+    public static function get_for_trips( array $trip_ids, bool $load_attachments = false, bool $load_previews = false, array $tt_id_to_trip_id = [] ): array {
         $trip_ids = array_values( array_unique( array_filter( array_map( 'intval', $trip_ids ), static function( int $id ): bool {
             return $id > 0;
         } ) ) );
@@ -336,13 +337,15 @@ class ItineraryItem {
 
         $grouped = array_fill_keys( $trip_ids, [] );
         $trip_lookup = array_flip( $trip_ids );
+        $use_direct_relationships = ! empty( $tt_id_to_trip_id ) && isset( $GLOBALS['wpdb'] );
+        $tt_ids = $use_direct_relationships ? array_values( array_map( 'intval', array_keys( $tt_id_to_trip_id ) ) ) : [];
 
         $posts = get_posts( [
             'post_type'              => 'travel_app_item',
             'post_status'            => [ 'private', 'publish', 'draft' ],
             'posts_per_page'         => -1,
             'no_found_rows'          => true,
-            'update_post_term_cache' => true,
+            'update_post_term_cache' => ! $use_direct_relationships,
             'update_post_meta_cache' => true,
             'orderby'                => 'meta_value',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Itinerary order is stored as post meta so items remain normal WordPress posts.
@@ -352,8 +355,8 @@ class ItineraryItem {
             'tax_query'              => [
                 [
                     'taxonomy' => 'travel_app_trip',
-                    'field'    => 'term_id',
-                    'terms'    => $trip_ids,
+                    'field'    => $use_direct_relationships ? 'term_taxonomy_id' : 'term_id',
+                    'terms'    => $use_direct_relationships ? $tt_ids : $trip_ids,
                 ],
             ],
         ] );
@@ -362,21 +365,45 @@ class ItineraryItem {
             return $grouped;
         }
 
+        $post_trip_ids = [];
+        if ( $use_direct_relationships ) {
+            global $wpdb;
+            $placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Indexed relationship lookup avoids hydrating full WP_Term caches across hundreds of itinerary items.
+            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT object_id, term_taxonomy_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$placeholders})", ...$tt_ids ) );
+            if ( is_array( $rows ) ) {
+                foreach ( $rows as $row ) {
+                    $tt_id = (int) $row->term_taxonomy_id;
+                    if ( isset( $tt_id_to_trip_id[ $tt_id ] ) ) {
+                        $post_trip_ids[ (int) $row->object_id ][] = (int) $tt_id_to_trip_id[ $tt_id ];
+                    }
+                }
+            }
+        }
+
         $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
         $trip_url_prefix = home_url( '/travel-app/trip/' );
 
         foreach ( $posts as $post ) {
-            $terms = get_the_terms( $post->ID, 'travel_app_trip' );
-            if ( ! is_array( $terms ) ) {
-                continue;
+            if ( $use_direct_relationships ) {
+                $matched_trip_ids = $post_trip_ids[ (int) $post->ID ] ?? [];
+            } else {
+                $terms = get_the_terms( $post->ID, 'travel_app_trip' );
+                if ( ! is_array( $terms ) ) {
+                    continue;
+                }
+                $matched_trip_ids = [];
+                foreach ( $terms as $term ) {
+                    $tid = (int) $term->term_id;
+                    if ( isset( $trip_lookup[ $tid ] ) ) {
+                        $matched_trip_ids[] = $tid;
+                    }
+                }
             }
 
             $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
-            foreach ( $terms as $term ) {
-                $tid = (int) $term->term_id;
-                if ( isset( $trip_lookup[ $tid ] ) ) {
-                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
-                }
+            foreach ( $matched_trip_ids as $tid ) {
+                $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
             }
         }
 

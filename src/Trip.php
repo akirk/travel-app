@@ -197,6 +197,10 @@ class Trip {
         return $this->owner_id;
     }
 
+    public function term_taxonomy_id(): int {
+        return (int) $this->term->term_taxonomy_id;
+    }
+
     public function with_segments_user_id( ?int $user_id ): self {
         return new self( $this->term, $user_id );
     }
@@ -246,7 +250,7 @@ class Trip {
         $segments = $include_segments
             ? array_map( static function( ItineraryItem $item ): array {
                 return $item->to_array();
-            }, ItineraryItem::get_for_trip( $this->id, $this->segments_user_id, $include_attachments, $include_previews ) )
+            }, ItineraryItem::get_for_trip( $this->id, $this->segments_user_id, $include_attachments, $include_previews, $this->term_taxonomy_id() ) )
             : [];
         $owner_id = $this->owner_id();
         $owner = $owner_id > 0 ? get_user_by( 'id', $owner_id ) : false;

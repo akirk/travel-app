@@ -54,6 +54,28 @@
     inset: 0;
     background: var(--wp-app-color-surface-alt);
 }
+.travel-route-map .map-wrap-control {
+    position: absolute;
+    bottom: 28px;
+    right: 10px;
+    z-index: 1000;
+    max-width: calc(100% - 20px);
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px;
+    background: var(--wp-app-color-surface);
+    color: var(--wp-app-color-muted);
+    border: 1px solid var(--wp-app-color-border);
+    border-radius: 6px;
+    font-size: 0.75rem;
+    opacity: 0.8;
+}
+.travel-route-map .map-wrap-control:hover,
+.travel-route-map .map-wrap-control:focus-within { opacity: 1; }
+.travel-route-map .map-wrap-control span { white-space: nowrap; }
+.travel-route-map .map-wrap-control input { width: 100px; min-width: 0; margin: 0; accent-color: var(--wp-app-color-muted); }
 .travel-route-map .map-consent {
     position: absolute;
     inset: 0;

@@ -112,18 +112,88 @@
                 return;
             }
 
-            var map = L.map(mapNode);
+            var wrapControl = root.querySelector('[data-map-wrap]');
+            var wrapValue = root.querySelector('[data-map-wrap-value]');
+            var wrapKey = data.tripId ? 'travel-app-map-wrap-v1-' + data.tripId : null;
+            var savedWrap = wrapKey ? readStore(wrapKey) : {};
+            var wrapCenter = typeof savedWrap.center === 'number' && isFinite(savedWrap.center)
+                && savedWrap.center >= -180 && savedWrap.center <= 180 ? savedWrap.center : 0;
+            var west = wrapCenter - 180;
+            var east = wrapCenter + 180;
+            function updateWrapLabel() {
+                var longitude = ((east + 180) % 360 + 360) % 360 - 180;
+                var label = Math.abs(longitude) + '°' + (Math.abs(longitude) === 180 || longitude === 0
+                    ? '' : (longitude > 0 ? ' E' : ' W'));
+                wrapValue.textContent = label;
+                wrapControl.setAttribute('aria-valuetext', label);
+            }
+            var map = L.map(mapNode, {
+                maxBounds: [[-85.05112878, west], [85.05112878, east]],
+                maxBoundsViscosity: 1,
+                zoomSnap: 0.01,
+                zoomAnimation: false
+            });
+            // Keep the single world wide enough to fill the canvas, including on resize.
+            function updateMinimumZoom() {
+                var width = map.getSize().x;
+                if (width > 0) {
+                    map.setMinZoom(Math.ceil(Math.log2(width / 256) * 100) / 100);
+                }
+            }
+            updateMinimumZoom();
+            map.on('resize', updateMinimumZoom);
             root.addEventListener('route-map-resize', function() { map.invalidateSize(); });
+            // Tiles may cross the usual date line, but clip them to exactly one world.
+            // Unlike tile bounds alone, this also clips a tile at a wrap point inside it.
+            var worldPane = map.createPane('route-world');
+            worldPane.style.zIndex = '200';
+            function clipWorld() {
+                var left = map.latLngToLayerPoint([0, west]).x;
+                var right = map.latLngToLayerPoint([0, east]).x;
+                worldPane.style.clipPath = 'polygon(' + left + 'px -100000px, ' + right
+                    + 'px -100000px, ' + right + 'px 100000px, ' + left + 'px 100000px)';
+            }
+            map.on('move zoom resize', clipWorld);
             L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
                 maxZoom: 19,
+                pane: 'route-world',
                 attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             }).addTo(map);
 
-            map.setView([20, 0], 2);
+            map.setView([20, wrapCenter], 2);
 
             if (entries.length < 2) {
                 setStatus(i18n.too_few);
                 return;
+            }
+
+            if (wrapControl) {
+                wrapControl.value = String(wrapCenter);
+                updateWrapLabel();
+                wrapControl.disabled = false;
+                wrapControl.closest('label').hidden = false;
+                wrapControl.addEventListener('input', function() {
+                    var center = Number(wrapControl.value);
+                    west = center - 180;
+                    east = center + 180;
+                    updateWrapLabel();
+                    if (wrapKey) {
+                        writeStore(wrapKey, { center: center });
+                    }
+                    var view = map.getCenter();
+                    var halfWidth = (map.getBounds().getEast() - map.getBounds().getWest()) / 2;
+                    autoMove(function() {
+                        map.stop();
+                        map.setMaxBounds(null);
+                        // Only shift horizontally if the new world edges require it.
+                        map.setView([view.lat, Math.max(west + halfWidth, Math.min(east - halfWidth, view.lng))],
+                            map.getZoom(), { animate: false, reset: true });
+                        map.setMaxBounds([[-85.05112878, west], [85.05112878, east]]);
+                    });
+                    userMoved = true;
+                    renderRoute(true);
+                    clipWorld();
+                });
             }
 
             // Itinerary text arrives HTML-escaped, so an entity that is already there is left
@@ -458,13 +528,50 @@
                 ].join('');
             }
 
-            function renderRoute() {
+            // End a crossing at one edge of the world and resume at the opposite edge.
+            // Interpolate in Mercator space so the two pieces follow the same straight line.
+            function splitRoute(coordinates) {
+                var segments = [];
+                var segment = [];
+
+                coordinates.forEach(function(point, index) {
+                    var previous = coordinates[index - 1];
+
+                    if (previous && Math.abs(point[1] - previous[1]) > 180) {
+                        var lon = point[1] + (point[1] < previous[1] ? 360 : -360);
+                        var edge = point[1] < previous[1] ? east : west;
+                        var fraction = lon === previous[1] ? 0 : (edge - previous[1]) / (lon - previous[1]);
+                        var from = map.project(previous, 0);
+                        var to = map.project(point, 0);
+                        var lat = map.unproject(L.point(from.x, from.y + fraction * (to.y - from.y)), 0).lat;
+
+                        segment.push([lat, edge]);
+                        segments.push(segment);
+                        segment = [[lat, edge === east ? west : east]];
+                    }
+
+                    segment.push(point);
+                });
+
+                if (segment.length) {
+                    segments.push(segment);
+                }
+
+                return segments;
+            }
+
+            function routeBounds(segments) {
+                return L.latLngBounds([].concat.apply([], segments));
+            }
+
+            function renderRoute(preserveView) {
                 chooseCandidates();
 
                 var routePoints = placedPoints();
                 var coordinates = routePoints.map(function(point) {
                     return [point.lat, point.lon];
                 });
+                var segments = splitRoute(coordinates);
 
                 layer.clearLayers();
                 markers = {};
@@ -474,7 +581,7 @@
                 var span = stepSpan(steps, step);
 
                 if (coordinates.length > 1) {
-                    L.polyline(coordinates, {
+                    L.polyline(segments, {
                         color: appColor('--wp-app-color-primary', '#2271b1'),
                         weight: 4,
                         opacity: span ? 0.25 : 0.84
@@ -485,7 +592,7 @@
                     var leg = coordinates.slice(span.from, span.to + 1);
 
                     if (leg.length > 1) {
-                        L.polyline(leg, {
+                        L.polyline(splitRoute(leg), {
                             color: appColor('--travel-app-color-danger', '#d63638'),
                             weight: 5,
                             opacity: 0.95
@@ -519,8 +626,8 @@
                         .addTo(layer);
                 });
 
-                if (span) {
-                    var bounds = L.latLngBounds(coordinates.slice(span.from, span.to + 1));
+                if (span && !preserveView) {
+                    var bounds = routeBounds(splitRoute(coordinates.slice(span.from, span.to + 1)));
                     // Zoom the step needs: everything the step covers, at city level at the closest.
                     var fitZoom = bounds.getNorthEast().equals(bounds.getSouthWest())
                         ? Math.max(map.getZoom(), 11)
@@ -536,9 +643,9 @@
                     autoMove(function() {
                         map.setView(bounds.getCenter(), zoom);
                     });
-                } else if (coordinates.length && !userMoved) {
+                } else if (coordinates.length && !userMoved && !preserveView) {
                     autoMove(function() {
-                        map.fitBounds(L.latLngBounds(coordinates), {
+                        map.fitBounds(routeBounds(segments), {
                             padding: [28, 28],
                             maxZoom: coordinates.length > 1 ? 19 : 11
                         });
@@ -810,7 +917,8 @@
                     var point = hidden[index] ? null : chosen[entry.location];
 
                     if (point) {
-                        points.push({ entry: entry, index: index, lat: point.lat, lon: point.lon });
+                        var lon = ((point.lon - west) % 360 + 360) % 360 + west;
+                        points.push({ entry: entry, index: index, lat: point.lat, lon: lon });
                     }
                 });
 

@@ -23,46 +23,63 @@ class ItineraryItem {
     public array $url_preview_debug;
     public array $attachments;
     public string $details;
-    private \WP_Post $post;
     private int $trip_id;
 
-    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true, ?array $prefetched_attachments = null, ?string $trip_url_prefix = null ) {
-        $this->post = $post;
+    public function __construct( object $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true, ?array $prefetched_attachments = null, ?string $trip_url_prefix = null, ?array $prefetched_meta = null ) {
         $this->id = (int) $post->ID;
-        $this->trip_id = $trip_id ?? self::resolve_trip_id( $post->ID );
-        $meta = get_post_meta( $this->id );
-        $meta = is_array( $meta ) ? $meta : [];
+        $this->trip_id = $trip_id ?? self::resolve_trip_id( $this->id );
 
-        $this->type = isset( $meta['_travel_app_type'][0] ) ? (string) $meta['_travel_app_type'][0] : '';
-        $this->title = (string) $this->post->post_title;
-        $this->date = isset( $meta['_travel_app_date'][0] ) ? (string) $meta['_travel_app_date'][0] : '';
-        $this->end_date = isset( $meta['_travel_app_end_date'][0] ) ? (string) $meta['_travel_app_end_date'][0] : '';
-        $this->time = isset( $meta['_travel_app_time'][0] ) ? (string) $meta['_travel_app_time'][0] : '';
-        $this->end_time = isset( $meta['_travel_app_end_time'][0] ) ? (string) $meta['_travel_app_end_time'][0] : '';
-        $this->starts_at_utc = isset( $meta['_travel_app_starts_at_utc'][0] ) ? (string) $meta['_travel_app_starts_at_utc'][0] : '';
-        $this->ends_at_utc = isset( $meta['_travel_app_ends_at_utc'][0] ) ? (string) $meta['_travel_app_ends_at_utc'][0] : '';
-        $this->timezone = isset( $meta['_travel_app_timezone'][0] ) ? (string) $meta['_travel_app_timezone'][0] : '';
-        $this->location = isset( $meta['_travel_app_location'][0] ) ? (string) $meta['_travel_app_location'][0] : '';
-        $this->end_location = isset( $meta['_travel_app_end_location'][0] ) ? (string) $meta['_travel_app_end_location'][0] : '';
-        $this->url = isset( $meta['_travel_app_url'][0] ) ? (string) $meta['_travel_app_url'][0] : '';
+        if ( null !== $prefetched_meta ) {
+            $this->type = (string) ( $prefetched_meta['_travel_app_type'] ?? '' );
+            $this->date = (string) ( $prefetched_meta['_travel_app_date'] ?? '' );
+            $this->end_date = (string) ( $prefetched_meta['_travel_app_end_date'] ?? '' );
+            $this->time = (string) ( $prefetched_meta['_travel_app_time'] ?? '' );
+            $this->end_time = (string) ( $prefetched_meta['_travel_app_end_time'] ?? '' );
+            $this->starts_at_utc = (string) ( $prefetched_meta['_travel_app_starts_at_utc'] ?? '' );
+            $this->ends_at_utc = (string) ( $prefetched_meta['_travel_app_ends_at_utc'] ?? '' );
+            $this->timezone = (string) ( $prefetched_meta['_travel_app_timezone'] ?? '' );
+            $this->location = (string) ( $prefetched_meta['_travel_app_location'] ?? '' );
+            $this->end_location = (string) ( $prefetched_meta['_travel_app_end_location'] ?? '' );
+            $this->url = (string) ( $prefetched_meta['_travel_app_url'] ?? '' );
+            $raw_preview = $prefetched_meta['_travel_app_url_preview'] ?? null;
+            $raw_preview_debug = $prefetched_meta['_travel_app_url_preview_debug'] ?? null;
+        } else {
+            $meta = get_post_meta( $this->id );
+            $meta = is_array( $meta ) ? $meta : [];
+            $this->type = isset( $meta['_travel_app_type'][0] ) ? (string) $meta['_travel_app_type'][0] : '';
+            $this->date = isset( $meta['_travel_app_date'][0] ) ? (string) $meta['_travel_app_date'][0] : '';
+            $this->end_date = isset( $meta['_travel_app_end_date'][0] ) ? (string) $meta['_travel_app_end_date'][0] : '';
+            $this->time = isset( $meta['_travel_app_time'][0] ) ? (string) $meta['_travel_app_time'][0] : '';
+            $this->end_time = isset( $meta['_travel_app_end_time'][0] ) ? (string) $meta['_travel_app_end_time'][0] : '';
+            $this->starts_at_utc = isset( $meta['_travel_app_starts_at_utc'][0] ) ? (string) $meta['_travel_app_starts_at_utc'][0] : '';
+            $this->ends_at_utc = isset( $meta['_travel_app_ends_at_utc'][0] ) ? (string) $meta['_travel_app_ends_at_utc'][0] : '';
+            $this->timezone = isset( $meta['_travel_app_timezone'][0] ) ? (string) $meta['_travel_app_timezone'][0] : '';
+            $this->location = isset( $meta['_travel_app_location'][0] ) ? (string) $meta['_travel_app_location'][0] : '';
+            $this->end_location = isset( $meta['_travel_app_end_location'][0] ) ? (string) $meta['_travel_app_end_location'][0] : '';
+            $this->url = isset( $meta['_travel_app_url'][0] ) ? (string) $meta['_travel_app_url'][0] : '';
+            $raw_preview = $meta['_travel_app_url_preview'][0] ?? null;
+            $raw_preview_debug = $meta['_travel_app_url_preview_debug'][0] ?? null;
+        }
+
+        $this->title = (string) $post->post_title;
         if ( $this->trip_id ) {
             $prefix = null !== $trip_url_prefix ? $trip_url_prefix : home_url( '/travel-app/trip/' );
             $this->app_url = $prefix . $this->trip_id . '/#segment-' . $this->id;
         } else {
             $this->app_url = '';
         }
-        $this->url_preview = ( $load_previews && isset( $meta['_travel_app_url_preview'][0] ) )
-            ? UrlPreviewService::format_stored_preview( maybe_unserialize( $meta['_travel_app_url_preview'][0] ) )
+        $this->url_preview = ( $load_previews && null !== $raw_preview )
+            ? UrlPreviewService::format_stored_preview( maybe_unserialize( $raw_preview ) )
             : [];
-        $this->url_preview_debug = ( $load_previews && isset( $meta['_travel_app_url_preview_debug'][0] ) )
-            ? UrlPreviewService::format_stored_preview_debug( maybe_unserialize( $meta['_travel_app_url_preview_debug'][0] ) )
+        $this->url_preview_debug = ( $load_previews && null !== $raw_preview_debug )
+            ? UrlPreviewService::format_stored_preview_debug( maybe_unserialize( $raw_preview_debug ) )
             : [];
         if ( null !== $prefetched_attachments ) {
             $this->attachments = $prefetched_attachments;
         } else {
             $this->attachments = $load_attachments ? $this->attachments() : [];
         }
-        $this->details = (string) $this->post->post_content;
+        $this->details = (string) $post->post_content;
     }
 
     public static function schema(): array {
@@ -282,7 +299,6 @@ class ItineraryItem {
     }
 
     public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true, ?int $term_taxonomy_id = null ): array {
-        $user_id = $user_id ?? get_current_user_id();
         $use_tt_id = null !== $term_taxonomy_id && $term_taxonomy_id > 0;
 
         $posts = get_posts( [
@@ -324,6 +340,7 @@ class ItineraryItem {
      * @param int[] $trip_ids         Trip term IDs.
      * @param bool  $load_attachments Whether to load item attachments.
      * @param bool  $load_previews    Whether to load URL preview metadata.
+     * @param array $tt_id_to_trip_id Optional map of term_taxonomy_id => trip_id.
      * @return array<int,self[]> Items indexed by trip ID.
      */
     public static function get_for_trips( array $trip_ids, bool $load_attachments = false, bool $load_previews = false, array $tt_id_to_trip_id = [] ): array {
@@ -336,16 +353,23 @@ class ItineraryItem {
         }
 
         $grouped = array_fill_keys( $trip_ids, [] );
-        $trip_lookup = array_flip( $trip_ids );
-        $use_direct_relationships = ! empty( $tt_id_to_trip_id ) && isset( $GLOBALS['wpdb'] );
-        $tt_ids = $use_direct_relationships ? array_values( array_map( 'intval', array_keys( $tt_id_to_trip_id ) ) ) : [];
+        if ( ! empty( $tt_id_to_trip_id ) && isset( $GLOBALS['wpdb'] ) ) {
+            $fetched = self::fetch_by_term_taxonomy_ids( $tt_id_to_trip_id, $load_attachments, $load_previews );
+            foreach ( $fetched as $tid => $items ) {
+                if ( isset( $grouped[ $tid ] ) ) {
+                    $grouped[ $tid ] = $items;
+                }
+            }
+            return $grouped;
+        }
 
+        $trip_lookup = array_flip( $trip_ids );
         $posts = get_posts( [
             'post_type'              => 'travel_app_item',
             'post_status'            => [ 'private', 'publish', 'draft' ],
             'posts_per_page'         => -1,
             'no_found_rows'          => true,
-            'update_post_term_cache' => ! $use_direct_relationships,
+            'update_post_term_cache' => true,
             'update_post_meta_cache' => true,
             'orderby'                => 'meta_value',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Itinerary order is stored as post meta so items remain normal WordPress posts.
@@ -355,8 +379,8 @@ class ItineraryItem {
             'tax_query'              => [
                 [
                     'taxonomy' => 'travel_app_trip',
-                    'field'    => $use_direct_relationships ? 'term_taxonomy_id' : 'term_id',
-                    'terms'    => $use_direct_relationships ? $tt_ids : $trip_ids,
+                    'field'    => 'term_id',
+                    'terms'    => $trip_ids,
                 ],
             ],
         ] );
@@ -365,46 +389,111 @@ class ItineraryItem {
             return $grouped;
         }
 
-        $post_trip_ids = [];
-        if ( $use_direct_relationships ) {
-            global $wpdb;
-            $placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Indexed relationship lookup avoids hydrating full WP_Term caches across hundreds of itinerary items.
-            $rows = $wpdb->get_results( $wpdb->prepare( "SELECT object_id, term_taxonomy_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$placeholders})", ...$tt_ids ) );
-            if ( is_array( $rows ) ) {
-                foreach ( $rows as $row ) {
-                    $tt_id = (int) $row->term_taxonomy_id;
-                    if ( isset( $tt_id_to_trip_id[ $tt_id ] ) ) {
-                        $post_trip_ids[ (int) $row->object_id ][] = (int) $tt_id_to_trip_id[ $tt_id ];
-                    }
-                }
-            }
-        }
-
         $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
         $trip_url_prefix = home_url( '/travel-app/trip/' );
 
         foreach ( $posts as $post ) {
-            if ( $use_direct_relationships ) {
-                $matched_trip_ids = $post_trip_ids[ (int) $post->ID ] ?? [];
-            } else {
-                $terms = get_the_terms( $post->ID, 'travel_app_trip' );
-                if ( ! is_array( $terms ) ) {
-                    continue;
-                }
-                $matched_trip_ids = [];
-                foreach ( $terms as $term ) {
-                    $tid = (int) $term->term_id;
-                    if ( isset( $trip_lookup[ $tid ] ) ) {
-                        $matched_trip_ids[] = $tid;
-                    }
-                }
+            $terms = get_the_terms( $post->ID, 'travel_app_trip' );
+            if ( ! is_array( $terms ) ) {
+                continue;
             }
 
             $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
-            foreach ( $matched_trip_ids as $tid ) {
-                $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
+            foreach ( $terms as $term ) {
+                $tid = (int) $term->term_id;
+                if ( isset( $trip_lookup[ $tid ] ) ) {
+                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
+                }
             }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * Fetch itinerary items directly by term_taxonomy_id without WP_Post/term-cache hydration or postmeta filesorts.
+     *
+     * @param array<int,int> $tt_id_to_trip_id Map of term_taxonomy_id => trip_id.
+     * @param bool           $load_attachments Whether to load item attachments.
+     * @param bool           $load_previews    Whether to load URL preview metadata.
+     * @return array<int,self[]> Items indexed by trip ID, sorted by _travel_app_sort ascending.
+     */
+    private static function fetch_by_term_taxonomy_ids( array $tt_id_to_trip_id, bool $load_attachments, bool $load_previews ): array {
+        global $wpdb;
+
+        $tt_ids = array_values( array_unique( array_filter( array_map( 'intval', array_keys( $tt_id_to_trip_id ) ), static function( int $id ): bool {
+            return $id > 0;
+        } ) ) );
+
+        if ( empty( $tt_ids ) ) {
+            return [];
+        }
+
+        $tt_placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Direct indexed join fetches only needed columns and avoids WP_Query postmeta joins and filesorts.
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT p.ID, p.post_title, p.post_content, tr.term_taxonomy_id FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->term_relationships} AS tr ON tr.object_id = p.ID WHERE tr.term_taxonomy_id IN ({$tt_placeholders}) AND p.post_type = 'travel_app_item' AND p.post_status IN ('private', 'publish', 'draft')", ...$tt_ids ) );
+
+        if ( empty( $rows ) || ! is_array( $rows ) ) {
+            return [];
+        }
+
+        $post_ids = [];
+        foreach ( $rows as $row ) {
+            $post_ids[ (int) $row->ID ] = (int) $row->ID;
+        }
+        $post_id_list = array_values( $post_ids );
+
+        $id_placeholders = implode( ',', array_fill( 0, count( $post_id_list ), '%d' ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Indexed post_id lookup fetches meta in numeric tuples without sorting by meta_id or populating WP postmeta caches.
+        $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ({$id_placeholders})", ...$post_id_list ), ARRAY_N );
+
+        $meta_by_post = [];
+        if ( is_array( $meta_rows ) ) {
+            foreach ( $meta_rows as $meta_row ) {
+                $pid = (int) $meta_row[0];
+                $key = (string) $meta_row[1];
+                if ( ! isset( $meta_by_post[ $pid ][ $key ] ) ) {
+                    $meta_by_post[ $pid ][ $key ] = $meta_row[2];
+                }
+            }
+        }
+
+        $sorted_rows_by_trip = [];
+        $active_post_ids = [];
+        foreach ( $rows as $row ) {
+            $pid = (int) $row->ID;
+            if ( ! isset( $meta_by_post[ $pid ]['_travel_app_sort'] ) ) {
+                continue;
+            }
+            $tt_id = (int) $row->term_taxonomy_id;
+            if ( ! isset( $tt_id_to_trip_id[ $tt_id ] ) ) {
+                continue;
+            }
+            $tid = (int) $tt_id_to_trip_id[ $tt_id ];
+            $sorted_rows_by_trip[ $tid ][] = [
+                'row'  => $row,
+                'sort' => (string) $meta_by_post[ $pid ]['_travel_app_sort'],
+                'id'   => $pid,
+            ];
+            $active_post_ids[ $pid ] = $pid;
+        }
+
+        $attachments_by_parent = $load_attachments ? self::attachments_for_post_ids( array_values( $active_post_ids ) ) : null;
+        $trip_url_prefix = home_url( '/travel-app/trip/' );
+        $grouped = [];
+
+        foreach ( $sorted_rows_by_trip as $tid => $entries ) {
+            usort( $entries, static function( array $a, array $b ): int {
+                return strcmp( $a['sort'], $b['sort'] ) ?: ( $a['id'] <=> $b['id'] );
+            } );
+
+            $items = [];
+            foreach ( $entries as $entry ) {
+                $pid = $entry['id'];
+                $prefetched_attachments = null !== $attachments_by_parent ? ( $attachments_by_parent[ $pid ] ?? [] ) : [];
+                $items[] = new self( $entry['row'], $tid, $load_attachments, $load_previews, $prefetched_attachments, $trip_url_prefix, $meta_by_post[ $pid ] );
+            }
+            $grouped[ $tid ] = $items;
         }
 
         return $grouped;
@@ -465,6 +554,10 @@ class ItineraryItem {
             return (int) $post->ID;
         }, $posts ) ) );
 
+        return self::attachments_for_post_ids( $post_ids );
+    }
+
+    private static function attachments_for_post_ids( array $post_ids ): array {
         if ( empty( $post_ids ) ) {
             return [];
         }

@@ -255,14 +255,17 @@ class Trip {
         $owner_id = $this->owner_id();
         $owner = $owner_id > 0 ? get_user_by( 'id', $owner_id ) : false;
 
-        $trip = [];
-        foreach ( array_keys( self::schema_properties() ) as $field ) {
-            $trip[ $field ] = $this->{$field};
-        }
-
-        $trip['owner_id'] = $owner_id;
-        $trip['owner_name'] = $owner ? (string) $owner->display_name : '';
-        $trip['is_active'] = $this->is_active();
+        $trip = [
+            'id'           => $this->id,
+            'title'        => $this->title,
+            'starts_at'    => $this->starts_at,
+            'ends_at'      => $this->ends_at,
+            'parser'       => $this->parser,
+            'parser_error' => $this->parser_error,
+            'owner_id'     => $owner_id,
+            'owner_name'   => $owner ? (string) $owner->display_name : '',
+            'is_active'    => $this->is_active(),
+        ];
         if ( $include_segments ) {
             $trip['segments'] = $segments;
             $trip['segment_count'] = count( $segments );

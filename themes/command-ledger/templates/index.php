@@ -11,9 +11,13 @@ use TravelApp\Parser\AiParser;
 use TravelApp\Trip;
 
 $travel_app = App::get_instance();
-$trips      = array_map( static function( Trip $trip ): array {
-    return $trip->to_array( false );
-}, Trip::for_current_user() );
+$trip_objects = Trip::for_current_user();
+$trip_tt_ids = [];
+$trips = [];
+foreach ( $trip_objects as $trip_object ) {
+    $trip_tt_ids[ $trip_object->id ] = $trip_object->term_taxonomy_id();
+    $trips[] = $trip_object->to_array( false );
+}
 $imported   = $travel_app->get_query_arg_absint( 'imported' );
 $deleted    = $travel_app->get_query_arg_absint( 'deleted' );
 $error      = $travel_app->get_query_arg_key( 'travel_app_error' );
@@ -112,9 +116,10 @@ foreach ( $past_trips as $trip_data ) {
 
 $featured_trip = $current_trips[0] ?? ( $demo_mode_enabled ? ( $next_upcoming_trip ?? $past_trips[0] ?? null ) : null );
 if ( $featured_trip ) {
+    $featured_trip_id = (int) $featured_trip['id'];
     $featured_trip['segments'] = array_map( static function( ItineraryItem $item ): array {
         return $item->to_array();
-    }, ItineraryItem::get_for_trip( (int) $featured_trip['id'], null, false, false ) );
+    }, ItineraryItem::get_for_trip( $featured_trip_id, null, false, false, $trip_tt_ids[ $featured_trip_id ] ?? null ) );
 }
 
 $get_trip_url = static function( array $trip_data ): string {

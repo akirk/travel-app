@@ -202,6 +202,10 @@ class Trip {
     }
 
     public function with_segments_user_id( ?int $user_id ): self {
+        if ( $this->segments_user_id === $user_id ) {
+            return $this;
+        }
+
         return new self( $this->term, $user_id );
     }
 

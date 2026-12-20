@@ -16,6 +16,7 @@ class App extends BaseApp {
     private $url_preview_service = null;
     private $date_label_format_cache = [];
     private $date_label_cache = [];
+    private $wp_timezone = null;
 
     public static function get_instance(): self {
         if ( null === self::$instance ) {
@@ -4069,6 +4070,7 @@ class App extends BaseApp {
         if ( function_exists( 'wp_cache_get' ) && ! wp_cache_get( 'active', 'travel_app_request' ) ) {
             $this->date_label_format_cache = [];
             $this->date_label_cache = [];
+            $this->wp_timezone = null;
             wp_cache_set( 'active', 1, 'travel_app_request' );
         }
     }
@@ -4086,7 +4088,11 @@ class App extends BaseApp {
             return $date;
         }
 
-        $this->date_label_cache[ $cache_key ] = wp_date( $format, $timestamp );
+        if ( null === $this->wp_timezone && function_exists( 'wp_timezone' ) ) {
+            $this->wp_timezone = wp_timezone();
+        }
+
+        $this->date_label_cache[ $cache_key ] = wp_date( $format, $timestamp, $this->wp_timezone );
 
         return $this->date_label_cache[ $cache_key ];
     }
@@ -4210,6 +4216,26 @@ class App extends BaseApp {
         return $starts ?: $ends;
     }
 
+    private function date_to_day_number( string $date ): ?int {
+        if ( 10 === strlen( $date ) && '-' === $date[4] && '-' === $date[7] && ctype_digit( substr( $date, 0, 4 ) . substr( $date, 5, 2 ) . substr( $date, 8, 2 ) ) ) {
+            $year = (int) substr( $date, 0, 4 );
+            $month = (int) substr( $date, 5, 2 );
+            $day = (int) substr( $date, 8, 2 );
+            if ( ! checkdate( $month, $day, $year ) ) {
+                return null;
+            }
+
+            return intdiv( gmmktime( 12, 0, 0, $month, $day, $year ), 86400 );
+        }
+
+        $parsed = date_create_immutable( $date );
+        if ( ! $parsed ) {
+            return null;
+        }
+
+        return intdiv( gmmktime( 12, 0, 0, (int) $parsed->format( 'n' ), (int) $parsed->format( 'j' ), (int) $parsed->format( 'Y' ) ), 86400 );
+    }
+
     private function get_trip_relative_label( array $trip_data, string $today ): string {
         $starts = (string) ( $trip_data['starts_at'] ?? '' );
         $ends = (string) ( $trip_data['ends_at'] ?? '' );
@@ -4218,16 +4244,16 @@ class App extends BaseApp {
             return '';
         }
 
-        $today_date = date_create_immutable( $today );
-        $start_date = date_create_immutable( $starts );
-        $end_date = '' !== $ends ? date_create_immutable( $ends ) : null;
+        $today_day = $this->date_to_day_number( $today );
+        $start_day = $this->date_to_day_number( $starts );
+        $end_day = '' !== $ends ? $this->date_to_day_number( $ends ) : null;
 
-        if ( ! $today_date || ! $start_date ) {
+        if ( null === $today_day || null === $start_day ) {
             return '';
         }
 
-        if ( $start_date > $today_date ) {
-            $days = (int) $today_date->diff( $start_date )->format( '%a' );
+        if ( $start_day > $today_day ) {
+            $days = $start_day - $today_day;
             if ( 1 === $days ) {
                 return __( 'Starts tomorrow', 'travel-app' );
             }
@@ -4239,8 +4265,8 @@ class App extends BaseApp {
             );
         }
 
-        if ( $end_date && $end_date < $today_date ) {
-            $days = (int) $end_date->diff( $today_date )->format( '%a' );
+        if ( null !== $end_day && $end_day < $today_day ) {
+            $days = $today_day - $end_day;
             if ( $days > 30 ) {
                 return '';
             }
@@ -4267,13 +4293,13 @@ class App extends BaseApp {
             return '';
         }
 
-        $start_date = date_create_immutable( $starts );
-        $end_date = date_create_immutable( $ends );
-        if ( ! $start_date || ! $end_date || $end_date < $start_date ) {
+        $start_day = $this->date_to_day_number( $starts );
+        $end_day = $this->date_to_day_number( $ends );
+        if ( null === $start_day || null === $end_day || $end_day < $start_day ) {
             return '';
         }
 
-        $days = (int) $start_date->diff( $end_date )->format( '%a' ) + 1;
+        $days = ( $end_day - $start_day ) + 1;
         return sprintf(
             /* translators: %d: number of days. */
             _n( '%d day', '%d days', $days, 'travel-app' ),

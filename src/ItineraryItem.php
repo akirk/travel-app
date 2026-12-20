@@ -26,7 +26,7 @@ class ItineraryItem {
     private \WP_Post $post;
     private int $trip_id;
 
-    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true, ?array $prefetched_attachments = null ) {
+    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true, ?array $prefetched_attachments = null, ?string $trip_url_prefix = null ) {
         $this->post = $post;
         $this->id = (int) $post->ID;
         $this->trip_id = $trip_id ?? self::resolve_trip_id( $post->ID );
@@ -45,7 +45,12 @@ class ItineraryItem {
         $this->location = isset( $meta['_travel_app_location'][0] ) ? (string) $meta['_travel_app_location'][0] : '';
         $this->end_location = isset( $meta['_travel_app_end_location'][0] ) ? (string) $meta['_travel_app_end_location'][0] : '';
         $this->url = isset( $meta['_travel_app_url'][0] ) ? (string) $meta['_travel_app_url'][0] : '';
-        $this->app_url = $this->trip_id ? home_url( '/travel-app/trip/' . $this->trip_id . '/#segment-' . $this->id ) : '';
+        if ( $this->trip_id ) {
+            $prefix = null !== $trip_url_prefix ? $trip_url_prefix : home_url( '/travel-app/trip/' );
+            $this->app_url = $prefix . $this->trip_id . '/#segment-' . $this->id;
+        } else {
+            $this->app_url = '';
+        }
         $this->url_preview = ( $load_previews && isset( $meta['_travel_app_url_preview'][0] ) )
             ? UrlPreviewService::format_stored_preview( maybe_unserialize( $meta['_travel_app_url_preview'][0] ) )
             : [];
@@ -304,10 +309,11 @@ class ItineraryItem {
         }
 
         $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
+        $trip_url_prefix = home_url( '/travel-app/trip/' );
 
-        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments, $load_previews, $attachments_by_parent ): self {
+        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments, $load_previews, $attachments_by_parent, $trip_url_prefix ): self {
             $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
-            return new self( $post, $trip_id, $load_attachments, $load_previews, $prefetched );
+            return new self( $post, $trip_id, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
         }, $posts ) );
     }
 
@@ -357,6 +363,7 @@ class ItineraryItem {
         }
 
         $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
+        $trip_url_prefix = home_url( '/travel-app/trip/' );
 
         foreach ( $posts as $post ) {
             $terms = get_the_terms( $post->ID, 'travel_app_trip' );
@@ -368,7 +375,7 @@ class ItineraryItem {
             foreach ( $terms as $term ) {
                 $tid = (int) $term->term_id;
                 if ( isset( $trip_lookup[ $tid ] ) ) {
-                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched );
+                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
                 }
             }
         }
@@ -491,11 +498,25 @@ class ItineraryItem {
     }
 
     private function base_array(): array {
-        $segment = [];
-        foreach ( array_keys( self::schema_properties() ) as $field ) {
-            $segment[ $field ] = $this->{$field};
-        }
-
-        return $segment;
+        return [
+            'id'                => $this->id,
+            'type'              => $this->type,
+            'title'             => $this->title,
+            'date'              => $this->date,
+            'end_date'          => $this->end_date,
+            'time'              => $this->time,
+            'end_time'          => $this->end_time,
+            'starts_at_utc'     => $this->starts_at_utc,
+            'ends_at_utc'       => $this->ends_at_utc,
+            'timezone'          => $this->timezone,
+            'location'          => $this->location,
+            'end_location'      => $this->end_location,
+            'url'               => $this->url,
+            'app_url'           => $this->app_url,
+            'details'           => $this->details,
+            'url_preview'       => $this->url_preview,
+            'url_preview_debug' => $this->url_preview_debug,
+            'attachments'       => $this->attachments,
+        ];
     }
 }

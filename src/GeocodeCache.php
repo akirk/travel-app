@@ -94,17 +94,30 @@ class GeocodeCache {
      * @return array<string,array<int,array<string,mixed>>>
      */
     public static function get_many( array $entries ): array {
+        if ( function_exists( 'update_meta_cache' ) && ! empty( $entries ) ) {
+            $item_ids = array_values( array_unique( array_filter( array_map( static function( array $entry ): int {
+                return (int) ( $entry['id'] ?? 0 );
+            }, $entries ) ) ) );
+            if ( ! empty( $item_ids ) ) {
+                update_meta_cache( 'post', $item_ids );
+            }
+        }
+
         $known = [];
         foreach ( $entries as $entry ) {
+            $location = (string) ( $entry['location'] ?? '' );
+            if ( isset( $known[ $location ] ) ) {
+                continue;
+            }
             $cache = get_post_meta( (int) $entry['id'], self::META_KEY, true );
             $field = ! empty( $entry['is_end'] ) ? 'end_location' : 'location';
             $record = is_array( $cache ) ? ( $cache[ $field ] ?? [] ) : [];
-            if ( self::normalize_location( (string) ( $record['location'] ?? '' ) ) !== self::normalize_location( $entry['location'] ) ) {
+            if ( self::normalize_location( (string) ( $record['location'] ?? '' ) ) !== self::normalize_location( $location ) ) {
                 continue;
             }
             $candidates = self::sanitize_candidates( $record['candidates'] ?? [] );
             if ( $candidates ) {
-                $known[ $entry['location'] ] = $candidates;
+                $known[ $location ] = $candidates;
             }
         }
         return $known;

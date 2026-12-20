@@ -437,15 +437,8 @@ class ItineraryItem {
             return [];
         }
 
-        $post_ids = [];
-        foreach ( $rows as $row ) {
-            $post_ids[ (int) $row->ID ] = (int) $row->ID;
-        }
-        $post_id_list = array_values( $post_ids );
-
-        $id_placeholders = implode( ',', array_fill( 0, count( $post_id_list ), '%d' ) );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Indexed post_id lookup fetches meta in numeric tuples without sorting by meta_id or populating WP postmeta caches.
-        $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN ({$id_placeholders})", ...$post_id_list ), ARRAY_N );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery keeps the SQL small while still probing postmeta by post_id without sorting by meta_id.
+        $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT post_id, meta_key, meta_value FROM {$wpdb->postmeta} WHERE post_id IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$tt_placeholders}))", ...$tt_ids ), ARRAY_N );
 
         $meta_by_post = [];
         if ( is_array( $meta_rows ) ) {

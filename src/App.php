@@ -3779,6 +3779,7 @@ class App extends BaseApp {
         $mode = $this->normalize_share_mode( $mode );
         $is_fellow_share = 'fellow' === $mode;
         $trip_url_prefix = home_url( '/travel-app/trip/' );
+        $dtstamp_line = 'DTSTAMP:' . gmdate( 'Ymd\THis\Z' );
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -3806,13 +3807,13 @@ class App extends BaseApp {
                 }
 
                 $uid_source = $trip_url_prefix . $trip_id . '/#segment-' . (int) ( $segment['id'] ?? 0 );
-                $is_transport_segment = $this->is_transport_segment( $segment );
+                $include_location = $is_fellow_share || $this->is_transport_segment( $segment );
                 $description_parts = $is_fellow_share ? array_filter( [
                     (string) ( $segment['details'] ?? '' ),
                     (string) ( $segment['url'] ?? '' ),
                 ] ) : [];
-                $location = ( $is_fellow_share || $is_transport_segment ) ? trim( (string) ( $segment['location'] ?? '' ) ) : '';
-                $end_location = ( $is_fellow_share || $is_transport_segment ) ? trim( (string) ( $segment['end_location'] ?? '' ) ) : '';
+                $location = $include_location ? trim( (string) ( $segment['location'] ?? '' ) ) : '';
+                $end_location = $include_location ? trim( (string) ( $segment['end_location'] ?? '' ) ) : '';
                 if ( '' !== $end_location && '' !== $location ) {
                     $location .= ' - ' . $end_location;
                 } elseif ( '' !== $end_location ) {
@@ -3825,8 +3826,8 @@ class App extends BaseApp {
                 }
 
                 $lines[] = 'BEGIN:VEVENT';
-                $lines[] = 'UID:' . $this->escape_ics_text( md5( $uid_source ) . '@travel-app' );
-                $lines[] = 'DTSTAMP:' . gmdate( 'Ymd\THis\Z' );
+                $lines[] = 'UID:' . md5( $uid_source ) . '@travel-app';
+                $lines[] = $dtstamp_line;
                 $lines[] = 'SUMMARY:' . $this->escape_ics_text( $summary );
                 foreach ( $event_times as $event_time_line ) {
                     $lines[] = $event_time_line;

@@ -14,9 +14,6 @@ class App extends BaseApp {
 
     private static $instance = null;
     private $url_preview_service = null;
-    private $date_label_format_cache = [];
-    private $date_label_cache = [];
-    private $wp_timezone = null;
 
     public static function get_instance(): self {
         if ( null === self::$instance ) {
@@ -28,6 +25,7 @@ class App extends BaseApp {
 
     public function __construct() {
         self::$instance = $this;
+        wp_cache_add_non_persistent_groups( 'travel_app_dates' );
 
         // See https://github.com/akirk/wp-app for documentation.
         $this->app = new WpApp( $this->get_template_dir(), $this->get_url_path(), [
@@ -1154,26 +1152,14 @@ class App extends BaseApp {
             return [];
         }
 
-        if ( isset( $GLOBALS['wpdb'] ) ) {
-            global $wpdb;
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users enable global trip editing.
-            $candidate_owner_ids = $wpdb->get_col(
-                $wpdb->prepare(
-                    "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_global_trip_editor_capability' AND meta_value != 'none' AND user_id != %d",
-                    $actor_user_id
-                )
-            );
-        } else {
-            $candidate_owner_ids = get_users( [
-                'fields'       => 'ids',
-                'exclude'      => [ $actor_user_id ],
-                // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Global trip editor delegation is stored in user meta and filtered here to avoid scanning every user on the site.
-                'meta_key'     => '_travel_app_global_trip_editor_capability',
-                // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Excludes users who disabled global trip editing.
-                'meta_value'   => 'none',
-                'meta_compare' => '!=',
-            ] );
-        }
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users enable global trip editing.
+        $candidate_owner_ids = $wpdb->get_col(
+            $wpdb->prepare(
+                "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_global_trip_editor_capability' AND meta_value != 'none' AND user_id != %d",
+                $actor_user_id
+            )
+        );
 
         $owner_ids = [];
         foreach ( (array) $candidate_owner_ids as $owner_user_id ) {
@@ -1198,36 +1184,23 @@ class App extends BaseApp {
             $options[] = $actor;
         }
 
-        if ( isset( $GLOBALS['wpdb'] ) ) {
-            global $wpdb;
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users allow delegated trip creation.
-            $delegating_ids = array_values( array_filter( array_map( 'intval', (array) $wpdb->get_col(
-                $wpdb->prepare(
-                    "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_allow_delegated_trip_creation' AND meta_value = '1' AND user_id != %d",
-                    $actor_user_id
-                )
-            ) ) ) );
-            if ( empty( $delegating_ids ) ) {
-                return $options;
-            }
-            $delegating_users = get_users( [
-                'fields'  => 'all',
-                'include' => $delegating_ids,
-                'orderby' => 'display_name',
-                'order'   => 'ASC',
-            ] );
-        } else {
-            $delegating_users = get_users( [
-                'fields'     => 'all',
-                'exclude'    => [ $actor_user_id ],
-                // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- User delegation is stored in user meta and filtered here to avoid scanning every user on normal imports.
-                'meta_key'   => '_travel_app_allow_delegated_trip_creation',
-                // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- See meta_key note above; this is a small settings lookup for eligible delegation owners.
-                'meta_value' => '1',
-                'orderby'    => 'display_name',
-                'order'      => 'ASC',
-            ] );
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users allow delegated trip creation.
+        $delegating_ids = array_values( array_filter( array_map( 'intval', (array) $wpdb->get_col(
+            $wpdb->prepare(
+                "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_allow_delegated_trip_creation' AND meta_value = '1' AND user_id != %d",
+                $actor_user_id
+            )
+        ) ) ) );
+        if ( empty( $delegating_ids ) ) {
+            return $options;
         }
+        $delegating_users = get_users( [
+            'fields'  => 'all',
+            'include' => $delegating_ids,
+            'orderby' => 'display_name',
+            'order'   => 'ASC',
+        ] );
 
         foreach ( $delegating_users as $user ) {
             if ( $user instanceof \WP_User && $this->user_allows_delegated_trip_creation( (int) $user->ID, $actor_user_id ) ) {
@@ -2793,7 +2766,7 @@ class App extends BaseApp {
             'meta_value'             => (string) $trip_id,
         ] );
 
-        if ( ! empty( $journal_ids ) && function_exists( 'update_meta_cache' ) ) {
+        if ( ! empty( $journal_ids ) ) {
             update_meta_cache( 'post', array_map( 'intval', $journal_ids ) );
         }
 
@@ -3780,16 +3753,14 @@ class App extends BaseApp {
 
     private function render_user_trips_ics( int $user_id, string $calendar_name ): string {
         $trip_objects = Trip::for_user( $user_id );
-        $trip_ids = [];
         $tt_id_to_trip_id = [];
         foreach ( $trip_objects as $trip ) {
-            $trip_ids[] = $trip->id;
             $tt_id = $trip->term_taxonomy_id();
             if ( $tt_id > 0 ) {
                 $tt_id_to_trip_id[ $tt_id ] = $trip->id;
             }
         }
-        $items_by_trip = ItineraryItem::get_for_trips( $trip_ids, false, false, $tt_id_to_trip_id );
+        $items_by_trip = ItineraryItem::get_for_trips( $tt_id_to_trip_id, false, false );
 
         $trips = [];
         foreach ( $trip_objects as $trip ) {
@@ -4098,21 +4069,12 @@ class App extends BaseApp {
         return $this->format_date_range_label( $starts, $ends );
     }
 
-    private function maybe_reset_request_caches(): void {
-        if ( function_exists( 'wp_cache_get' ) && ! wp_cache_get( 'active', 'travel_app_request' ) ) {
-            $this->date_label_format_cache = [];
-            $this->date_label_cache = [];
-            $this->wp_timezone = null;
-            wp_cache_set( 'active', 1, 'travel_app_request' );
-        }
-    }
-
     public function format_date_label( string $date, bool $include_year = true ): string {
-        $this->maybe_reset_request_caches();
         $format = $this->get_date_label_format( $include_year );
-        $cache_key = $format . '|' . $date;
-        if ( isset( $this->date_label_cache[ $cache_key ] ) ) {
-            return $this->date_label_cache[ $cache_key ];
+        $cache_key = 'label|' . $format . '|' . $date;
+        $cached = wp_cache_get( $cache_key, 'travel_app_dates' );
+        if ( false !== $cached ) {
+            return (string) $cached;
         }
 
         $timestamp = strtotime( $date . ' 12:00:00' );
@@ -4120,20 +4082,24 @@ class App extends BaseApp {
             return $date;
         }
 
-        if ( null === $this->wp_timezone && function_exists( 'wp_timezone' ) ) {
-            $this->wp_timezone = wp_timezone();
+        $timezone = wp_cache_get( 'timezone', 'travel_app_dates' );
+        if ( ! $timezone instanceof \DateTimeZone ) {
+            $timezone = wp_timezone();
+            wp_cache_set( 'timezone', $timezone, 'travel_app_dates' );
         }
 
-        $this->date_label_cache[ $cache_key ] = wp_date( $format, $timestamp, $this->wp_timezone );
+        $formatted = wp_date( $format, $timestamp, $timezone );
+        wp_cache_set( $cache_key, $formatted, 'travel_app_dates' );
 
-        return $this->date_label_cache[ $cache_key ];
+        return $formatted;
     }
 
     private function get_date_label_format( bool $include_year = true, bool $include_weekday = true ): string {
         $raw_format = (string) get_option( 'date_format' );
-        $cache_key = $raw_format . '|' . (int) $include_year . '|' . (int) $include_weekday;
-        if ( isset( $this->date_label_format_cache[ $cache_key ] ) ) {
-            return $this->date_label_format_cache[ $cache_key ];
+        $cache_key = 'fmt|' . $raw_format . '|' . (int) $include_year . '|' . (int) $include_weekday;
+        $cached = wp_cache_get( $cache_key, 'travel_app_dates' );
+        if ( false !== $cached ) {
+            return (string) $cached;
         }
 
         $format = '' !== $raw_format ? $raw_format : 'F j, Y';
@@ -4146,7 +4112,7 @@ class App extends BaseApp {
             $format = 'l, ' . $format;
         }
 
-        $this->date_label_format_cache[ $cache_key ] = $format;
+        wp_cache_set( $cache_key, $format, 'travel_app_dates' );
 
         return $format;
     }

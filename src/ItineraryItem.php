@@ -299,8 +299,7 @@ class ItineraryItem {
     }
 
     public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true, ?int $term_taxonomy_id = null ): array {
-        $use_tt_id = null !== $term_taxonomy_id && $term_taxonomy_id > 0;
-        if ( $use_tt_id && isset( $GLOBALS['wpdb'] ) ) {
+        if ( null !== $term_taxonomy_id && $term_taxonomy_id > 0 ) {
             $grouped = self::fetch_by_term_taxonomy_ids( [ $term_taxonomy_id => $trip_id ], $load_attachments, $load_previews, true );
             return $grouped[ $trip_id ] ?? [];
         }
@@ -319,8 +318,8 @@ class ItineraryItem {
             'tax_query'              => [
                 [
                     'taxonomy' => 'travel_app_trip',
-                    'field'    => $use_tt_id ? 'term_taxonomy_id' : 'term_id',
-                    'terms'    => [ $use_tt_id ? $term_taxonomy_id : $trip_id ],
+                    'field'    => 'term_id',
+                    'terms'    => [ $trip_id ],
                 ],
             ],
         ] );
@@ -338,91 +337,28 @@ class ItineraryItem {
         }, $posts ) );
     }
 
-    /**
-     * Batch-load itinerary items for multiple trips in a single query.
-     *
-     * @param int[] $trip_ids         Trip term IDs.
-     * @param bool  $load_attachments Whether to load item attachments.
-     * @param bool  $load_previews    Whether to load URL preview metadata.
-     * @param array $tt_id_to_trip_id Optional map of term_taxonomy_id => trip_id.
-     * @return array<int,self[]> Items indexed by trip ID.
-     */
-    public static function get_for_trips( array $trip_ids, bool $load_attachments = false, bool $load_previews = false, array $tt_id_to_trip_id = [] ): array {
-        $trip_ids = array_values( array_unique( array_filter( array_map( 'intval', $trip_ids ), static function( int $id ): bool {
-            return $id > 0;
-        } ) ) );
-
-        if ( empty( $trip_ids ) ) {
+    public static function get_for_trips( array $tt_id_to_trip_id, bool $load_attachments = false, bool $load_previews = false ): array {
+        if ( empty( $tt_id_to_trip_id ) ) {
             return [];
         }
 
-        $grouped = array_fill_keys( $trip_ids, [] );
-        if ( ! empty( $tt_id_to_trip_id ) && isset( $GLOBALS['wpdb'] ) ) {
-            $fetched = self::fetch_by_term_taxonomy_ids( $tt_id_to_trip_id, $load_attachments, $load_previews );
-            foreach ( $fetched as $tid => $items ) {
-                if ( isset( $grouped[ $tid ] ) ) {
-                    $grouped[ $tid ] = $items;
-                }
+        $grouped = [];
+        foreach ( $tt_id_to_trip_id as $trip_id ) {
+            $tid = (int) $trip_id;
+            if ( $tid > 0 ) {
+                $grouped[ $tid ] = [];
             }
-            return $grouped;
         }
 
-        $trip_lookup = array_flip( $trip_ids );
-        $posts = get_posts( [
-            'post_type'              => 'travel_app_item',
-            'post_status'            => [ 'private', 'publish', 'draft' ],
-            'posts_per_page'         => -1,
-            'no_found_rows'          => true,
-            'update_post_term_cache' => true,
-            'update_post_meta_cache' => true,
-            'orderby'                => 'meta_value',
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Itinerary order is stored as post meta so items remain normal WordPress posts.
-            'meta_key'               => '_travel_app_sort',
-            'order'                  => 'ASC',
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Items are attached to the trip taxonomy; this is the canonical WordPress relationship query.
-            'tax_query'              => [
-                [
-                    'taxonomy' => 'travel_app_trip',
-                    'field'    => 'term_id',
-                    'terms'    => $trip_ids,
-                ],
-            ],
-        ] );
-
-        if ( empty( $posts ) ) {
-            return $grouped;
-        }
-
-        $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
-        $trip_url_prefix = home_url( '/travel-app/trip/' );
-
-        foreach ( $posts as $post ) {
-            $terms = get_the_terms( $post->ID, 'travel_app_trip' );
-            if ( ! is_array( $terms ) ) {
-                continue;
-            }
-
-            $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
-            foreach ( $terms as $term ) {
-                $tid = (int) $term->term_id;
-                if ( isset( $trip_lookup[ $tid ] ) ) {
-                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched, $trip_url_prefix );
-                }
+        foreach ( self::fetch_by_term_taxonomy_ids( $tt_id_to_trip_id, $load_attachments, $load_previews ) as $tid => $items ) {
+            if ( isset( $grouped[ $tid ] ) ) {
+                $grouped[ $tid ] = $items;
             }
         }
 
         return $grouped;
     }
 
-    /**
-     * Fetch itinerary items directly by term_taxonomy_id without WP_Post/term-cache hydration or postmeta filesorts.
-     *
-     * @param array<int,int> $tt_id_to_trip_id Map of term_taxonomy_id => trip_id.
-     * @param bool           $load_attachments Whether to load item attachments.
-     * @param bool           $load_previews    Whether to load URL preview metadata.
-     * @param bool           $prime_meta_cache Whether to populate WP's post_meta object cache for downstream lookups.
-     * @return array<int,self[]> Items indexed by trip ID, sorted by _travel_app_sort ascending.
-     */
     private static function fetch_by_term_taxonomy_ids( array $tt_id_to_trip_id, bool $load_attachments, bool $load_previews, bool $prime_meta_cache = false ): array {
         global $wpdb;
 
@@ -460,7 +396,7 @@ class ItineraryItem {
             }
         }
 
-        if ( null !== $cache_by_post && function_exists( 'wp_cache_add' ) ) {
+        if ( null !== $cache_by_post ) {
             foreach ( $rows as $row ) {
                 $pid = (int) $row->ID;
                 wp_cache_add( $pid, $cache_by_post[ $pid ] ?? [], 'post_meta' );
@@ -557,10 +493,6 @@ class ItineraryItem {
     }
 
     private static function attachments_for_term_taxonomy_ids( array $tt_ids ): array {
-        if ( empty( $tt_ids ) || ! isset( $GLOBALS['wpdb'] ) ) {
-            return [];
-        }
-
         global $wpdb;
         $tt_placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery avoids large post_parent IN lists when loading attachments for a trip's items.
@@ -576,14 +508,10 @@ class ItineraryItem {
             $post = new \WP_Post( $row );
             $attachments[] = $post;
             $attachment_ids[] = (int) $post->ID;
-            if ( function_exists( 'wp_cache_add' ) ) {
-                wp_cache_add( (int) $post->ID, $row, 'posts' );
-            }
+            wp_cache_add( (int) $post->ID, $row, 'posts' );
         }
 
-        if ( function_exists( 'update_meta_cache' ) ) {
-            update_meta_cache( 'post', $attachment_ids );
-        }
+        update_meta_cache( 'post', $attachment_ids );
 
         $grouped = [];
         foreach ( $attachments as $attachment ) {

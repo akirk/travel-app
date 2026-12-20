@@ -94,7 +94,7 @@ class GeocodeCache {
      * @return array<string,array<int,array<string,mixed>>>
      */
     public static function get_many( array $entries ): array {
-        if ( function_exists( 'update_meta_cache' ) && ! empty( $entries ) ) {
+        if ( ! empty( $entries ) ) {
             $item_ids = array_values( array_unique( array_filter( array_map( static function( array $entry ): int {
                 return (int) ( $entry['id'] ?? 0 );
             }, $entries ) ) ) );

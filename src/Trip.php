@@ -128,74 +128,31 @@ class Trip {
         }
 
         $string_ids = array_map( 'strval', $user_ids );
-        if ( isset( $GLOBALS['wpdb'] ) ) {
-            global $wpdb;
-            $placeholders = implode( ',', array_fill( 0, count( $string_ids ), '%s' ) );
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Direct indexed join avoids get_terms multi-query hydration for trip listings.
-            $term_rows = $wpdb->get_results( $wpdb->prepare( "SELECT DISTINCT t.term_id, t.name, tt.term_taxonomy_id FROM {$wpdb->terms} AS t INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = t.term_id INNER JOIN {$wpdb->termmeta} AS tm ON tm.term_id = t.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders})", ...$string_ids ) );
-            if ( empty( $term_rows ) || ! is_array( $term_rows ) ) {
-                return [];
-            }
-
-            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery fetches trip termmeta in numeric tuples without sorting by meta_id.
-            $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, meta_key, meta_value FROM {$wpdb->termmeta} WHERE term_id IN (SELECT tm.term_id FROM {$wpdb->termmeta} AS tm INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = tm.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders}))", ...$string_ids ), ARRAY_N );
-            $meta_by_term = [];
-            if ( is_array( $meta_rows ) ) {
-                foreach ( $meta_rows as $meta_row ) {
-                    $tid = (int) $meta_row[0];
-                    $key = (string) $meta_row[1];
-                    if ( ! isset( $meta_by_term[ $tid ][ $key ] ) ) {
-                        $meta_by_term[ $tid ][ $key ] = $meta_row[2];
-                    }
-                }
-            }
-
-            $trips = [];
-            foreach ( $term_rows as $term_row ) {
-                $tid = (int) $term_row->term_id;
-                $trips[ $tid ] = new self( $term_row, null, $meta_by_term[ $tid ] ?? [] );
-            }
-
-            $trips = array_values( $trips );
-            usort( $trips, static function( self $a, self $b ): int {
-                return strcmp( $b->starts_at, $a->starts_at );
-            } );
-
-            return $trips;
-        }
-
-        $compare = 1 === count( $string_ids ) ? '=' : 'IN';
-        $value = 1 === count( $string_ids ) ? $string_ids[0] : $string_ids;
-
-        $meta_query = [
-            'relation' => 'OR',
-            [
-                'key'     => '_travel_app_user_id',
-                'value'   => $value,
-                'compare' => $compare,
-            ],
-            [
-                'key'     => '_travel_app_editor_user_ids',
-                'value'   => $value,
-                'compare' => $compare,
-            ],
-        ];
-
-        $terms = get_terms( [
-            'taxonomy'   => 'travel_app_trip',
-            'hide_empty' => false,
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Trip editor relationships are stored in term meta so trips remain WordPress taxonomy terms.
-            'meta_query' => $meta_query,
-        ] );
-
-        if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+        global $wpdb;
+        $placeholders = implode( ',', array_fill( 0, count( $string_ids ), '%s' ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Direct indexed join avoids get_terms multi-query hydration for trip listings.
+        $term_rows = $wpdb->get_results( $wpdb->prepare( "SELECT DISTINCT t.term_id, t.name, tt.term_taxonomy_id FROM {$wpdb->terms} AS t INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = t.term_id INNER JOIN {$wpdb->termmeta} AS tm ON tm.term_id = t.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders})", ...$string_ids ) );
+        if ( empty( $term_rows ) || ! is_array( $term_rows ) ) {
             return [];
         }
 
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery fetches trip termmeta in numeric tuples without sorting by meta_id.
+        $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, meta_key, meta_value FROM {$wpdb->termmeta} WHERE term_id IN (SELECT tm.term_id FROM {$wpdb->termmeta} AS tm INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = tm.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders}))", ...$string_ids ), ARRAY_N );
+        $meta_by_term = [];
+        if ( is_array( $meta_rows ) ) {
+            foreach ( $meta_rows as $meta_row ) {
+                $tid = (int) $meta_row[0];
+                $key = (string) $meta_row[1];
+                if ( ! isset( $meta_by_term[ $tid ][ $key ] ) ) {
+                    $meta_by_term[ $tid ][ $key ] = $meta_row[2];
+                }
+            }
+        }
+
         $trips = [];
-        foreach ( $terms as $term ) {
-            $trip = new self( $term );
-            $trips[ $trip->id ] = $trip;
+        foreach ( $term_rows as $term_row ) {
+            $tid = (int) $term_row->term_id;
+            $trips[ $tid ] = new self( $term_row, null, $meta_by_term[ $tid ] ?? [] );
         }
 
         $trips = array_values( $trips );

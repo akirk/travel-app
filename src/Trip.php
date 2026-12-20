@@ -11,15 +11,20 @@ class Trip {
     public array $parser_error;
     private \WP_Term $term;
     private ?int $segments_user_id;
+    private int $owner_id;
 
     public function __construct( \WP_Term $term, ?int $segments_user_id = null ) {
         $this->term = $term;
         $this->id = (int) $term->term_id;
         $this->title = (string) $term->name;
-        $this->starts_at = (string) get_term_meta( $this->id, '_travel_app_starts_at', true );
-        $this->ends_at = (string) get_term_meta( $this->id, '_travel_app_ends_at', true );
-        $this->parser = (string) get_term_meta( $this->id, '_travel_app_parser', true );
-        $this->parser_error = self::normalize_parser_error( get_term_meta( $this->id, '_travel_app_parser_error', true ) );
+        $meta = get_term_meta( $this->id );
+        $meta = is_array( $meta ) ? $meta : [];
+        $this->starts_at = isset( $meta['_travel_app_starts_at'][0] ) ? (string) $meta['_travel_app_starts_at'][0] : '';
+        $this->ends_at = isset( $meta['_travel_app_ends_at'][0] ) ? (string) $meta['_travel_app_ends_at'][0] : '';
+        $this->parser = isset( $meta['_travel_app_parser'][0] ) ? (string) $meta['_travel_app_parser'][0] : '';
+        $raw_error = isset( $meta['_travel_app_parser_error'][0] ) ? maybe_unserialize( $meta['_travel_app_parser_error'][0] ) : [];
+        $this->parser_error = self::normalize_parser_error( $raw_error );
+        $this->owner_id = isset( $meta['_travel_app_user_id'][0] ) ? (int) $meta['_travel_app_user_id'][0] : 0;
         $this->segments_user_id = $segments_user_id;
     }
 
@@ -102,15 +107,33 @@ class Trip {
             return [];
         }
 
+        return self::for_user_ids( [ $user_id ] );
+    }
+
+    private static function for_user_ids( array $user_ids ): array {
+        $user_ids = array_values( array_unique( array_filter( array_map( 'intval', $user_ids ), static function( int $id ): bool {
+            return $id > 0;
+        } ) ) );
+
+        if ( empty( $user_ids ) ) {
+            return [];
+        }
+
+        $string_ids = array_map( 'strval', $user_ids );
+        $compare = 1 === count( $string_ids ) ? '=' : 'IN';
+        $value = 1 === count( $string_ids ) ? $string_ids[0] : $string_ids;
+
         $meta_query = [
             'relation' => 'OR',
             [
-                'key'   => '_travel_app_user_id',
-                'value' => (string) $user_id,
+                'key'     => '_travel_app_user_id',
+                'value'   => $value,
+                'compare' => $compare,
             ],
             [
-                'key'   => '_travel_app_editor_user_ids',
-                'value' => (string) $user_id,
+                'key'     => '_travel_app_editor_user_ids',
+                'value'   => $value,
+                'compare' => $compare,
             ],
         ];
 
@@ -125,15 +148,18 @@ class Trip {
             return [];
         }
 
-        usort( $terms, static function( \WP_Term $a, \WP_Term $b ): int {
-            $a_start = (string) get_term_meta( $a->term_id, '_travel_app_starts_at', true );
-            $b_start = (string) get_term_meta( $b->term_id, '_travel_app_starts_at', true );
-            return strcmp( $b_start, $a_start );
+        $trips = [];
+        foreach ( $terms as $term ) {
+            $trip = new self( $term );
+            $trips[ $trip->id ] = $trip;
+        }
+
+        $trips = array_values( $trips );
+        usort( $trips, static function( self $a, self $b ): int {
+            return strcmp( $b->starts_at, $a->starts_at );
         } );
 
-        return array_values( array_map( static function( \WP_Term $term ): self {
-            return new self( $term );
-        }, $terms ) );
+        return $trips;
     }
 
     public static function for_current_user(): array {
@@ -141,27 +167,13 @@ class Trip {
             return [];
         }
 
-        $trips = [];
-        foreach ( self::for_user( get_current_user_id() ) as $trip ) {
-            $trips[ $trip->id ] = $trip;
-        }
-
+        $user_ids = [ get_current_user_id() ];
         $global_editor_owner_ids = App::get_instance()->get_global_editor_owner_ids_for_user();
-        if ( empty( $global_editor_owner_ids ) ) {
-            return array_values( $trips );
+        if ( ! empty( $global_editor_owner_ids ) ) {
+            $user_ids = array_merge( $user_ids, $global_editor_owner_ids );
         }
 
-        foreach ( $global_editor_owner_ids as $owner_id ) {
-            foreach ( self::for_user( (int) $owner_id ) as $trip ) {
-                $trips[ $trip->id ] = $trip;
-            }
-        }
-
-        usort( $trips, static function( self $a, self $b ): int {
-            return strcmp( $b->starts_at, $a->starts_at );
-        } );
-
-        return array_values( $trips );
+        return self::for_user_ids( $user_ids );
     }
 
     public static function get( int $trip_id ): ?self {
@@ -182,7 +194,7 @@ class Trip {
     }
 
     public function owner_id(): int {
-        return self::get_owner_id( $this->id );
+        return $this->owner_id;
     }
 
     public function with_segments_user_id( ?int $user_id ): self {
@@ -230,10 +242,12 @@ class Trip {
         ], $today );
     }
 
-    public function to_array(): array {
-        $segments = array_map( static function( ItineraryItem $item ): array {
-            return $item->to_array();
-        }, ItineraryItem::get_for_trip( $this->id, $this->segments_user_id ) );
+    public function to_array( bool $include_segments = true, bool $include_attachments = true, bool $include_previews = true ): array {
+        $segments = $include_segments
+            ? array_map( static function( ItineraryItem $item ): array {
+                return $item->to_array();
+            }, ItineraryItem::get_for_trip( $this->id, $this->segments_user_id, $include_attachments, $include_previews ) )
+            : [];
         $owner_id = $this->owner_id();
         $owner = $owner_id > 0 ? get_user_by( 'id', $owner_id ) : false;
 
@@ -245,8 +259,10 @@ class Trip {
         $trip['owner_id'] = $owner_id;
         $trip['owner_name'] = $owner ? (string) $owner->display_name : '';
         $trip['is_active'] = $this->is_active();
-        $trip['segments'] = $segments;
-        $trip['segment_count'] = count( $segments );
+        if ( $include_segments ) {
+            $trip['segments'] = $segments;
+            $trip['segment_count'] = count( $segments );
+        }
 
         return $trip;
     }

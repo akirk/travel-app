@@ -1256,8 +1256,11 @@ class App extends BaseApp {
             return '';
         }
 
-        $owner = get_user_by( 'id', $owner_id );
-        $display_name = $owner ? trim( (string) $owner->display_name ) : '';
+        $display_name = trim( (string) ( $trip_data['owner_name'] ?? '' ) );
+        if ( '' === $display_name ) {
+            $owner = get_user_by( 'id', $owner_id );
+            $display_name = $owner ? trim( (string) $owner->display_name ) : '';
+        }
 
         return sprintf(
             /* translators: %s: travel plan owner display name. */

@@ -5,13 +5,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template variables are render-local state.
 use TravelApp\App;
+use TravelApp\ItineraryItem;
 use TravelApp\LodgingCoverage;
 use TravelApp\Parser\AiParser;
 use TravelApp\Trip;
 
 $travel_app = App::get_instance();
 $trips      = array_map( static function( Trip $trip ): array {
-    return $trip->to_array();
+    return $trip->to_array( false );
 }, Trip::for_current_user() );
 $imported   = $travel_app->get_query_arg_absint( 'imported' );
 $deleted    = $travel_app->get_query_arg_absint( 'deleted' );
@@ -110,6 +111,11 @@ foreach ( $past_trips as $trip_data ) {
 }
 
 $featured_trip = $current_trips[0] ?? ( $demo_mode_enabled ? ( $next_upcoming_trip ?? $past_trips[0] ?? null ) : null );
+if ( $featured_trip ) {
+    $featured_trip['segments'] = array_map( static function( ItineraryItem $item ): array {
+        return $item->to_array();
+    }, ItineraryItem::get_for_trip( (int) $featured_trip['id'], null, false, false ) );
+}
 
 $get_trip_url = static function( array $trip_data ): string {
     return home_url( '/travel-app/trip/' . absint( $trip_data['id'] ?? 0 ) . '/' );

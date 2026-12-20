@@ -26,11 +26,11 @@ class ItineraryItem {
     private \WP_Post $post;
     private int $trip_id;
 
-    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true ) {
+    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true ) {
         $this->post = $post;
         $this->id = (int) $post->ID;
         $this->trip_id = $trip_id ?? self::resolve_trip_id( $post->ID );
-        $preview_service = new UrlPreviewService();
+        $preview_service = $load_previews ? new UrlPreviewService() : null;
 
         $this->type = (string) get_post_meta( $this->id, '_travel_app_type', true );
         $this->title = (string) $this->post->post_title;
@@ -45,8 +45,8 @@ class ItineraryItem {
         $this->end_location = (string) get_post_meta( $this->id, '_travel_app_end_location', true );
         $this->url = (string) get_post_meta( $this->id, '_travel_app_url', true );
         $this->app_url = $this->trip_id ? home_url( '/travel-app/trip/' . $this->trip_id . '/#segment-' . $this->id ) : '';
-        $this->url_preview = $preview_service->get_item_preview( $this->id );
-        $this->url_preview_debug = $preview_service->get_item_preview_debug( $this->id );
+        $this->url_preview = $preview_service ? $preview_service->get_item_preview( $this->id ) : [];
+        $this->url_preview_debug = $preview_service ? $preview_service->get_item_preview_debug( $this->id ) : [];
         $this->attachments = $load_attachments ? $this->attachments() : [];
         $this->details = (string) $this->post->post_content;
     }
@@ -267,7 +267,7 @@ class ItineraryItem {
         return new self( $post, $trip_id );
     }
 
-    public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true ): array {
+    public static function get_for_trip( int $trip_id, ?int $user_id = null, bool $load_attachments = true, bool $load_previews = true ): array {
         $user_id = $user_id ?? get_current_user_id();
 
         $posts = get_posts( [
@@ -288,8 +288,8 @@ class ItineraryItem {
             ],
         ] );
 
-        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments ): self {
-            return new self( $post, $trip_id, $load_attachments );
+        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments, $load_previews ): self {
+            return new self( $post, $trip_id, $load_attachments, $load_previews );
         }, $posts ) );
     }
 

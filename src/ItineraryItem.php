@@ -311,6 +311,71 @@ class ItineraryItem {
         }, $posts ) );
     }
 
+    /**
+     * Batch-load itinerary items for multiple trips in a single query.
+     *
+     * @param int[] $trip_ids         Trip term IDs.
+     * @param bool  $load_attachments Whether to load item attachments.
+     * @param bool  $load_previews    Whether to load URL preview metadata.
+     * @return array<int,self[]> Items indexed by trip ID.
+     */
+    public static function get_for_trips( array $trip_ids, bool $load_attachments = false, bool $load_previews = false ): array {
+        $trip_ids = array_values( array_unique( array_filter( array_map( 'intval', $trip_ids ), static function( int $id ): bool {
+            return $id > 0;
+        } ) ) );
+
+        if ( empty( $trip_ids ) ) {
+            return [];
+        }
+
+        $grouped = array_fill_keys( $trip_ids, [] );
+        $trip_lookup = array_flip( $trip_ids );
+
+        $posts = get_posts( [
+            'post_type'              => 'travel_app_item',
+            'post_status'            => [ 'private', 'publish', 'draft' ],
+            'posts_per_page'         => -1,
+            'no_found_rows'          => true,
+            'update_post_term_cache' => true,
+            'update_post_meta_cache' => true,
+            'orderby'                => 'meta_value',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Itinerary order is stored as post meta so items remain normal WordPress posts.
+            'meta_key'               => '_travel_app_sort',
+            'order'                  => 'ASC',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Items are attached to the trip taxonomy; this is the canonical WordPress relationship query.
+            'tax_query'              => [
+                [
+                    'taxonomy' => 'travel_app_trip',
+                    'field'    => 'term_id',
+                    'terms'    => $trip_ids,
+                ],
+            ],
+        ] );
+
+        if ( empty( $posts ) ) {
+            return $grouped;
+        }
+
+        $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
+
+        foreach ( $posts as $post ) {
+            $terms = get_the_terms( $post->ID, 'travel_app_trip' );
+            if ( ! is_array( $terms ) ) {
+                continue;
+            }
+
+            $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
+            foreach ( $terms as $term ) {
+                $tid = (int) $term->term_id;
+                if ( isset( $trip_lookup[ $tid ] ) ) {
+                    $grouped[ $tid ][] = new self( $post, $tid, $load_attachments, $load_previews, $prefetched );
+                }
+            }
+        }
+
+        return $grouped;
+    }
+
     public static function count_for_trip( int $trip_id ): int {
         $post_ids = get_posts( [
             'post_type'              => 'travel_app_item',

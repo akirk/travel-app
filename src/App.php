@@ -3732,22 +3732,38 @@ class App extends BaseApp {
 
         $mode = $this->normalize_share_mode( $mode );
         $segments_user_id = Trip::get_owner_id( $trip_id );
-        $trip_data = $trip->with_segments_user_id( $segments_user_id )->to_array();
+        $trip_data = $trip->with_segments_user_id( $segments_user_id )->to_array( true, false, false );
         $calendar_name = (string) ( $trip_data['title'] ?? __( 'Travel Plan', 'travel-app' ) );
 
         return $this->render_trips_ics( [ $trip_data ], $calendar_name, $mode, false );
     }
 
     private function render_user_trips_ics( int $user_id, string $calendar_name ): string {
-        $trips = array_map( static function( Trip $trip ): array {
-            return $trip->with_segments_user_id( $trip->owner_id() )->to_array();
-        }, Trip::for_user( $user_id ) );
+        $trip_objects = Trip::for_user( $user_id );
+        $trip_ids = array_map( static function( Trip $trip ): int {
+            return $trip->id;
+        }, $trip_objects );
+        $items_by_trip = ItineraryItem::get_for_trips( $trip_ids, false, false );
+
+        $trips = [];
+        foreach ( $trip_objects as $trip ) {
+            $segments = array_map( static function( ItineraryItem $item ): array {
+                return $item->to_array();
+            }, $items_by_trip[ $trip->id ] ?? [] );
+            $trips[] = [
+                'id'       => $trip->id,
+                'title'    => $trip->title,
+                'segments' => $segments,
+            ];
+        }
 
         return $this->render_trips_ics( $trips, $calendar_name, 'fellow', true );
     }
 
     private function render_trips_ics( array $trips, string $calendar_name, string $mode = 'fellow', bool $include_trip_title = false ): string {
         $mode = $this->normalize_share_mode( $mode );
+        $is_fellow_share = 'fellow' === $mode;
+        $trip_url_prefix = home_url( '/travel-app/trip/' );
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -3774,8 +3790,7 @@ class App extends BaseApp {
                     continue;
                 }
 
-                $uid_source = home_url( '/travel-app/trip/' . $trip_id . '/#segment-' . (int) ( $segment['id'] ?? 0 ) );
-                $is_fellow_share = 'fellow' === $mode;
+                $uid_source = $trip_url_prefix . $trip_id . '/#segment-' . (int) ( $segment['id'] ?? 0 );
                 $is_transport_segment = $this->is_transport_segment( $segment );
                 $description_parts = $is_fellow_share ? array_filter( [
                     (string) ( $segment['details'] ?? '' ),

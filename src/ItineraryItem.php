@@ -337,7 +337,7 @@ class ItineraryItem {
         }, $posts ) );
     }
 
-    public static function get_for_trips( array $tt_id_to_trip_id, bool $load_attachments = false, bool $load_previews = false ): array {
+    public static function get_for_term_taxonomy_ids( array $tt_id_to_trip_id, bool $load_attachments = false, bool $load_previews = false ): array {
         if ( empty( $tt_id_to_trip_id ) ) {
             return [];
         }
@@ -404,6 +404,7 @@ class ItineraryItem {
         }
 
         $sorted_rows_by_trip = [];
+        $active_post_ids = [];
         foreach ( $rows as $row ) {
             $pid = (int) $row->ID;
             if ( ! isset( $meta_by_post[ $pid ]['_travel_app_sort'] ) ) {
@@ -419,9 +420,10 @@ class ItineraryItem {
                 'sort' => (string) $meta_by_post[ $pid ]['_travel_app_sort'],
                 'id'   => $pid,
             ];
+            $active_post_ids[ $pid ] = true;
         }
 
-        $attachments_by_parent = $load_attachments ? self::attachments_for_term_taxonomy_ids( $tt_ids ) : null;
+        $attachments_by_parent = $load_attachments ? self::attachments_for_term_taxonomy_ids( $tt_ids, $active_post_ids ) : null;
         $trip_url_prefix = home_url( '/travel-app/trip/' );
         $grouped = [];
 
@@ -492,11 +494,15 @@ class ItineraryItem {
         return ! is_wp_error( $trip_ids ) && ! empty( $trip_ids ) ? (int) $trip_ids[0] : 0;
     }
 
-    private static function attachments_for_term_taxonomy_ids( array $tt_ids ): array {
+    private static function attachments_for_term_taxonomy_ids( array $tt_ids, array $active_post_ids ): array {
+        if ( empty( $active_post_ids ) ) {
+            return [];
+        }
+
         global $wpdb;
         $tt_placeholders = implode( ',', array_fill( 0, count( $tt_ids ), '%d' ) );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery avoids large post_parent IN lists when loading attachments for a trip's items.
-        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_parent IN (SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id IN ({$tt_placeholders})) ORDER BY post_date DESC", ...$tt_ids ) );
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery restricts attachments to active itinerary items without large post_parent IN lists.
+        $rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$wpdb->posts} WHERE post_type = 'attachment' AND post_status = 'inherit' AND post_parent IN (SELECT p.ID FROM {$wpdb->posts} AS p INNER JOIN {$wpdb->term_relationships} AS tr ON tr.object_id = p.ID WHERE tr.term_taxonomy_id IN ({$tt_placeholders}) AND p.post_type = 'travel_app_item' AND p.post_status IN ('private', 'publish', 'draft')) ORDER BY post_date DESC", ...$tt_ids ) );
 
         if ( empty( $rows ) || ! is_array( $rows ) ) {
             return [];
@@ -505,10 +511,18 @@ class ItineraryItem {
         $attachments = [];
         $attachment_ids = [];
         foreach ( $rows as $row ) {
-            $post = new \WP_Post( $row );
+            if ( ! isset( $active_post_ids[ (int) $row->post_parent ] ) ) {
+                continue;
+            }
+            $sanitized = sanitize_post( $row, 'raw' );
+            $post = new \WP_Post( $sanitized );
             $attachments[] = $post;
             $attachment_ids[] = (int) $post->ID;
-            wp_cache_add( (int) $post->ID, $row, 'posts' );
+            wp_cache_add( (int) $post->ID, $sanitized, 'posts' );
+        }
+
+        if ( empty( $attachment_ids ) ) {
+            return [];
         }
 
         update_meta_cache( 'post', $attachment_ids );

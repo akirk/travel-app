@@ -4,7 +4,6 @@ namespace TravelApp;
 
 use WpApp\WpApp;
 use WpApp\BaseApp;
-use WpApp\BaseStorage;
 use TravelApp\Parser\GenericParser;
 use TravelApp\Parser\IcsParser;
 use TravelApp\Parser\QuickPlanParser;
@@ -1164,6 +1163,9 @@ class App extends BaseApp {
         $owner_ids = [];
         foreach ( (array) $candidate_owner_ids as $owner_user_id ) {
             $owner_user_id = (int) $owner_user_id;
+            if ( is_multisite() && ! is_user_member_of_blog( $owner_user_id ) ) {
+                continue;
+            }
             if ( $this->user_can_edit_trips_for_owner( $actor_user_id, $owner_user_id ) ) {
                 $owner_ids[] = $owner_user_id;
             }
@@ -3760,7 +3762,7 @@ class App extends BaseApp {
                 $tt_id_to_trip_id[ $tt_id ] = $trip->id;
             }
         }
-        $items_by_trip = ItineraryItem::get_for_trips( $tt_id_to_trip_id, false, false );
+        $items_by_trip = ItineraryItem::get_for_term_taxonomy_ids( $tt_id_to_trip_id, false, false );
 
         $trips = [];
         foreach ( $trip_objects as $trip ) {
@@ -4071,7 +4073,9 @@ class App extends BaseApp {
 
     public function format_date_label( string $date, bool $include_year = true ): string {
         $format = $this->get_date_label_format( $include_year );
-        $cache_key = 'label|' . $format . '|' . $date;
+        $locale = get_locale();
+        $tz_string = wp_timezone_string();
+        $cache_key = 'label|' . $locale . '|' . $tz_string . '|' . $format . '|' . $date;
         $cached = wp_cache_get( $cache_key, 'travel_app_dates' );
         if ( false !== $cached ) {
             return (string) $cached;
@@ -4082,10 +4086,11 @@ class App extends BaseApp {
             return $date;
         }
 
-        $timezone = wp_cache_get( 'timezone', 'travel_app_dates' );
+        $tz_key = 'tz|' . $tz_string;
+        $timezone = wp_cache_get( $tz_key, 'travel_app_dates' );
         if ( ! $timezone instanceof \DateTimeZone ) {
             $timezone = wp_timezone();
-            wp_cache_set( 'timezone', $timezone, 'travel_app_dates' );
+            wp_cache_set( $tz_key, $timezone, 'travel_app_dates' );
         }
 
         $formatted = wp_date( $format, $timestamp, $timezone );

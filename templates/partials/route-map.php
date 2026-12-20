@@ -128,6 +128,10 @@ $travel_app->enqueue_template_assets( 'map', true, '', [], $is_shared_map ? 'glo
                 <button type="button" data-map-load><?php esc_html_e( 'Load Map', 'travel-app' ); ?></button>
             </div>
             <div class="route-map-canvas" data-map-canvas></div>
+            <label class="map-wrap-control" hidden>
+                <span><?php esc_html_e( 'Wrap at', 'travel-app' ); ?> <output data-map-wrap-value>180°</output></span>
+                <input type="range" min="-180" max="180" step="1" value="0" data-map-wrap disabled aria-valuetext="180°">
+            </label>
         </section>
 
         <div class="playback" data-playback hidden>

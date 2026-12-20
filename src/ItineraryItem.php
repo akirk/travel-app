@@ -26,28 +26,37 @@ class ItineraryItem {
     private \WP_Post $post;
     private int $trip_id;
 
-    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true ) {
+    public function __construct( \WP_Post $post, ?int $trip_id = null, bool $load_attachments = true, bool $load_previews = true, ?array $prefetched_attachments = null ) {
         $this->post = $post;
         $this->id = (int) $post->ID;
         $this->trip_id = $trip_id ?? self::resolve_trip_id( $post->ID );
-        $preview_service = $load_previews ? new UrlPreviewService() : null;
+        $meta = get_post_meta( $this->id );
+        $meta = is_array( $meta ) ? $meta : [];
 
-        $this->type = (string) get_post_meta( $this->id, '_travel_app_type', true );
+        $this->type = isset( $meta['_travel_app_type'][0] ) ? (string) $meta['_travel_app_type'][0] : '';
         $this->title = (string) $this->post->post_title;
-        $this->date = (string) get_post_meta( $this->id, '_travel_app_date', true );
-        $this->end_date = (string) get_post_meta( $this->id, '_travel_app_end_date', true );
-        $this->time = (string) get_post_meta( $this->id, '_travel_app_time', true );
-        $this->end_time = (string) get_post_meta( $this->id, '_travel_app_end_time', true );
-        $this->starts_at_utc = (string) get_post_meta( $this->id, '_travel_app_starts_at_utc', true );
-        $this->ends_at_utc = (string) get_post_meta( $this->id, '_travel_app_ends_at_utc', true );
-        $this->timezone = (string) get_post_meta( $this->id, '_travel_app_timezone', true );
-        $this->location = (string) get_post_meta( $this->id, '_travel_app_location', true );
-        $this->end_location = (string) get_post_meta( $this->id, '_travel_app_end_location', true );
-        $this->url = (string) get_post_meta( $this->id, '_travel_app_url', true );
+        $this->date = isset( $meta['_travel_app_date'][0] ) ? (string) $meta['_travel_app_date'][0] : '';
+        $this->end_date = isset( $meta['_travel_app_end_date'][0] ) ? (string) $meta['_travel_app_end_date'][0] : '';
+        $this->time = isset( $meta['_travel_app_time'][0] ) ? (string) $meta['_travel_app_time'][0] : '';
+        $this->end_time = isset( $meta['_travel_app_end_time'][0] ) ? (string) $meta['_travel_app_end_time'][0] : '';
+        $this->starts_at_utc = isset( $meta['_travel_app_starts_at_utc'][0] ) ? (string) $meta['_travel_app_starts_at_utc'][0] : '';
+        $this->ends_at_utc = isset( $meta['_travel_app_ends_at_utc'][0] ) ? (string) $meta['_travel_app_ends_at_utc'][0] : '';
+        $this->timezone = isset( $meta['_travel_app_timezone'][0] ) ? (string) $meta['_travel_app_timezone'][0] : '';
+        $this->location = isset( $meta['_travel_app_location'][0] ) ? (string) $meta['_travel_app_location'][0] : '';
+        $this->end_location = isset( $meta['_travel_app_end_location'][0] ) ? (string) $meta['_travel_app_end_location'][0] : '';
+        $this->url = isset( $meta['_travel_app_url'][0] ) ? (string) $meta['_travel_app_url'][0] : '';
         $this->app_url = $this->trip_id ? home_url( '/travel-app/trip/' . $this->trip_id . '/#segment-' . $this->id ) : '';
-        $this->url_preview = $preview_service ? $preview_service->get_item_preview( $this->id ) : [];
-        $this->url_preview_debug = $preview_service ? $preview_service->get_item_preview_debug( $this->id ) : [];
-        $this->attachments = $load_attachments ? $this->attachments() : [];
+        $this->url_preview = ( $load_previews && isset( $meta['_travel_app_url_preview'][0] ) )
+            ? UrlPreviewService::format_stored_preview( maybe_unserialize( $meta['_travel_app_url_preview'][0] ) )
+            : [];
+        $this->url_preview_debug = ( $load_previews && isset( $meta['_travel_app_url_preview_debug'][0] ) )
+            ? UrlPreviewService::format_stored_preview_debug( maybe_unserialize( $meta['_travel_app_url_preview_debug'][0] ) )
+            : [];
+        if ( null !== $prefetched_attachments ) {
+            $this->attachments = $prefetched_attachments;
+        } else {
+            $this->attachments = $load_attachments ? $this->attachments() : [];
+        }
         $this->details = (string) $this->post->post_content;
     }
 
@@ -271,15 +280,17 @@ class ItineraryItem {
         $user_id = $user_id ?? get_current_user_id();
 
         $posts = get_posts( [
-            'post_type'      => 'travel_app_item',
-            'post_status'    => [ 'private', 'publish', 'draft' ],
-            'posts_per_page' => -1,
-            'orderby'        => 'meta_value',
+            'post_type'              => 'travel_app_item',
+            'post_status'            => [ 'private', 'publish', 'draft' ],
+            'posts_per_page'         => -1,
+            'no_found_rows'          => true,
+            'update_post_term_cache' => false,
+            'orderby'                => 'meta_value',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Itinerary order is stored as post meta so items remain normal WordPress posts.
-            'meta_key'       => '_travel_app_sort',
-            'order'          => 'ASC',
+            'meta_key'               => '_travel_app_sort',
+            'order'                  => 'ASC',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Items are attached to the trip taxonomy; this is the canonical WordPress relationship query.
-            'tax_query'      => [
+            'tax_query'              => [
                 [
                     'taxonomy' => 'travel_app_trip',
                     'field'    => 'term_id',
@@ -288,8 +299,15 @@ class ItineraryItem {
             ],
         ] );
 
-        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments, $load_previews ): self {
-            return new self( $post, $trip_id, $load_attachments, $load_previews );
+        if ( empty( $posts ) ) {
+            return [];
+        }
+
+        $attachments_by_parent = $load_attachments ? self::attachments_for_posts( $posts ) : null;
+
+        return array_values( array_map( static function( \WP_Post $post ) use ( $trip_id, $load_attachments, $load_previews, $attachments_by_parent ): self {
+            $prefetched = null !== $attachments_by_parent ? ( $attachments_by_parent[ (int) $post->ID ] ?? [] ) : null;
+            return new self( $post, $trip_id, $load_attachments, $load_previews, $prefetched );
         }, $posts ) );
     }
 
@@ -343,6 +361,53 @@ class ItineraryItem {
         return ! is_wp_error( $trip_ids ) && ! empty( $trip_ids ) ? (int) $trip_ids[0] : 0;
     }
 
+    private static function attachments_for_posts( array $posts ): array {
+        $post_ids = array_values( array_filter( array_map( static function( \WP_Post $post ): int {
+            return (int) $post->ID;
+        }, $posts ) ) );
+
+        if ( empty( $post_ids ) ) {
+            return [];
+        }
+
+        $attachments = get_posts( [
+            'post_parent__in'        => $post_ids,
+            'post_type'              => 'attachment',
+            'post_status'            => 'inherit',
+            'posts_per_page'         => -1,
+            'no_found_rows'          => true,
+            'update_post_term_cache' => false,
+            'orderby'                => 'date',
+            'order'                  => 'DESC',
+        ] );
+
+        if ( empty( $attachments ) || ! is_array( $attachments ) ) {
+            return [];
+        }
+
+        $grouped = [];
+        foreach ( $attachments as $attachment ) {
+            $parent_id = (int) $attachment->post_parent;
+            $grouped[ $parent_id ][] = self::format_attachment( $attachment );
+        }
+
+        return $grouped;
+    }
+
+    private static function format_attachment( \WP_Post $attachment ): array {
+        $file = get_attached_file( $attachment->ID );
+        $size = $file && file_exists( $file ) ? size_format( filesize( $file ) ) : '';
+
+        return [
+            'id'       => (int) $attachment->ID,
+            'title'    => (string) get_the_title( $attachment ),
+            'filename' => wp_basename( (string) $file ),
+            'mime'     => (string) get_post_mime_type( $attachment ),
+            'size'     => $size,
+            'url'      => (string) wp_get_attachment_url( $attachment->ID ),
+        ];
+    }
+
     public function attachments(): array {
         $attachments = get_children( [
             'post_parent'    => $this->id,
@@ -357,19 +422,7 @@ class ItineraryItem {
             return [];
         }
 
-        return array_values( array_map( static function( \WP_Post $attachment ): array {
-            $file = get_attached_file( $attachment->ID );
-            $size = $file && file_exists( $file ) ? size_format( filesize( $file ) ) : '';
-
-            return [
-                'id'       => (int) $attachment->ID,
-                'title'    => (string) get_the_title( $attachment ),
-                'filename' => wp_basename( (string) get_attached_file( $attachment->ID ) ),
-                'mime'     => (string) get_post_mime_type( $attachment ),
-                'size'     => $size,
-                'url'      => (string) wp_get_attachment_url( $attachment->ID ),
-            ];
-        }, $attachments ) );
+        return array_values( array_map( [ self::class, 'format_attachment' ], $attachments ) );
     }
 
     private function base_array(): array {

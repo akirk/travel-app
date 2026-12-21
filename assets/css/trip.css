@@ -984,3 +984,8 @@ dialog.confirm-dialog h1 {
     justify-content: flex-end;
     gap: 10px;
 }
+
+.follow-connect { margin-top: 24px; padding-block: 16px; }
+.follow-connect summary { cursor: pointer; }
+.follow-connect form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.follow-connect input { box-sizing: border-box; max-width: 100%; padding: 8px; border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; }

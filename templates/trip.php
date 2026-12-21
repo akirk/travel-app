@@ -1132,6 +1132,7 @@ $travel_app->enqueue_template_assets(
                 </dialog>
             <?php endif; ?>
         <?php endif; ?>
+        <?php require TRAVEL_APP_PLUGIN_DIR . 'templates/partials/follow-connect.php'; ?>
     </main>
     <?php wp_app_body_close(); ?>
 </body>

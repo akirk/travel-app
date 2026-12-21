@@ -26,6 +26,7 @@ There are lots of other small features:
 - map view (with Open Street Map),
 - journal entries per day,
 - you can share your trip with a link,
+- follow friends’ shared trips from your dashboard, including trips on other sites,
 - subscribe to your trips in your Calendar,
 - access your trips (including reservation files) offline, and
 - delegate another user on your site to create or edit trips on your behalf.
@@ -136,3 +137,28 @@ visits do not query it again.
 ## Development
 
 You find the source at [https://github.com/akirk/travel-app](https://github.com/akirk/travel-app)
+
+## Following friends’ trips
+
+On a shared trip, choose **Follow in your Travel App**, enter your WordPress site
+address, and confirm on your own site (signing in there if needed). Travel App
+discovers the destination, including WordPress subdirectory installations. Use
+your site’s final address, without redirects. Both sites need a version supporting
+following. No account on the traveller’s site is needed.
+
+Alternatively, open **Following** in your Travel App menu and choose **Add to
+Blummy**. Run **Follow trip in Travel App** in Blummy on a shared trip to open the
+same confirmation on your site. You can also paste a shared trip link directly
+on the Following page, where all followed trips can be refreshed or unfollowed.
+
+The dashboard shows **Friends travelling now** only while a followed trip is
+ongoing. Upcoming and completed trips remain on the Following page. Your private
+list keeps trip titles and dates and checks up to two summaries per dashboard or
+Following page visit when they are older than 15 minutes. Open a trip to see its
+current shared timeline and map on the original site.
+
+Following subscribes to this trip only, using the existing share link’s access.
+It does not expose private journals or add editing access. Revoking the link
+stops future access; previously viewed information cannot be recalled. Follow
+up to 20 trips. Both sites must be reachable through WordPress’s safe HTTP client
+(private network destinations are blocked).

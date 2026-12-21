@@ -198,6 +198,7 @@ $travel_app->enqueue_command_ledger_template_assets(
             </div>
         </header>
 
+
         <?php if ( $imported ) : ?>
             <div class="notice" role="status">
                 <?php if ( $imported_trip ) : ?>
@@ -327,6 +328,8 @@ $travel_app->enqueue_command_ledger_template_assets(
                         </div>
                     </section>
                 <?php endif; ?>
+
+                <?php require TRAVEL_APP_PLUGIN_DIR . 'templates/partials/following.php'; ?>
 
                 <?php foreach ( $past_trips_by_year as $year => $year_trips ) : ?>
                     <section class="panel" aria-labelledby="past-<?php echo esc_attr( sanitize_key( (string) $year ) ); ?>-heading">

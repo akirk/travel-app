@@ -276,3 +276,13 @@ button {
     .dashboard-import-confirm .import-panel { order: 1; }
     button { width: 100%; }
 }
+
+/* Followed trips keep the shared source separate from editable itineraries. */
+.followed-trip { border-top: 1px solid currentColor; padding: 16px 0; min-width: 0; }
+.followed-trip h3 { margin: 0 0 8px; overflow-wrap: anywhere; }
+.followed-trip p { margin: 6px 0; }
+.followed-trip form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+#following details { margin-top: 16px; }
+#following summary { cursor: pointer; }
+#following details form { display: grid; gap: 10px; margin-top: 12px; }
+#following input[type="url"] { box-sizing: border-box; width: 100%; min-width: 0; }

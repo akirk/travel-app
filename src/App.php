@@ -25,6 +25,12 @@ class App extends BaseApp {
 
     public function __construct() {
         self::$instance = $this;
+        $following = new FollowedTrips();
+        add_action( 'admin_post_travel_app_follow', [ $following, 'handle_action' ] );
+        add_action( 'admin_post_travel_app_connect', [ $following, 'handle_connect' ] );
+        add_action( 'admin_post_nopriv_travel_app_connect', [ $following, 'handle_connect' ] );
+        add_action( 'template_redirect', [ $following, 'maybe_discover' ], -1 );
+        add_filter( 'login_url', [ $following, 'preserve_follow_login' ], 10, 2 );
 
         // See https://github.com/akirk/wp-app for documentation.
         $this->app = new WpApp( $this->get_template_dir(), $this->get_url_path(), [
@@ -926,6 +932,7 @@ class App extends BaseApp {
         $this->app->route( 'trip/{id}', 'trip.php' );
         $this->app->route( 'trip/{id}/map', 'map.php' );
         $this->app->route( 'settings', 'settings.php' );
+        $this->app->route( 'following', 'following.php' );
     }
 
     protected function setup_menu(): void {
@@ -937,6 +944,7 @@ class App extends BaseApp {
             );
         }
 
+        $this->app->add_menu_item( 'following', __( 'Following', 'travel-app' ), home_url( '/travel-app/following/' ) );
         $this->app->add_menu_item( 'settings', __( 'Settings', 'travel-app' ), home_url( '/' . $this->get_url_path() . '/settings/' ) );
     }
 
@@ -2491,6 +2499,20 @@ class App extends BaseApp {
         }
 
         nocache_headers();
+
+        if ( 'follow' === $this->get_query_arg_text( 'format' ) ) {
+            if ( '' === $this->get_trip_share_mode_by_token( $trip_id, $token ) ) {
+                wp_send_json_error( null, 404 );
+            }
+            $trip = Trip::get( $trip_id );
+            // Deliberately allowlist shared summary fields. Never expose owner or booking data.
+            wp_send_json( [
+                'travel_app_follow' => 1,
+                'title' => $trip->title,
+                'starts_at' => $trip->starts_at,
+                'ends_at' => $trip->ends_at,
+            ] );
+        }
 
         if ( 'map' === $this->get_query_arg_text( 'view' ) ) {
             $mode = $this->get_trip_share_mode_by_token( $trip_id, $token );

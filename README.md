@@ -88,6 +88,12 @@ visits do not query it again.
 
 ### 1.2.1
 
+- Contribute travel memories to the Years ago today widget.
+- Improve accessibility, dialogs, clipboard feedback and reduced-motion support.
+- Improve fullscreen maps and apply the Command Ledger palette to route maps.
+- Fix routes crossing the date line and remember map wrapping per trip.
+- Speed up trip dashboards, itinerary and attachment loading, calendar feeds
+  and lodging coverage calculations.
 - Store cached map coordinates with individual itinerary entries and ignore stale
   coordinates when a location changes.
 

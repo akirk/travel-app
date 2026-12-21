@@ -13,26 +13,15 @@ class Trip {
     private ?int $segments_user_id;
     private int $owner_id;
 
-    public function __construct( object $term, ?int $segments_user_id = null, ?array $prefetched_meta = null ) {
+    public function __construct( \WP_Term $term, ?int $segments_user_id = null ) {
         $this->id = (int) $term->term_id;
-        $this->term_taxonomy_id = (int) ( $term->term_taxonomy_id ?? 0 );
+        $this->term_taxonomy_id = (int) $term->term_taxonomy_id;
         $this->title = (string) $term->name;
-        if ( null !== $prefetched_meta ) {
-            $this->starts_at = (string) ( $prefetched_meta['_travel_app_starts_at'] ?? '' );
-            $this->ends_at = (string) ( $prefetched_meta['_travel_app_ends_at'] ?? '' );
-            $this->parser = (string) ( $prefetched_meta['_travel_app_parser'] ?? '' );
-            $raw_error = isset( $prefetched_meta['_travel_app_parser_error'] ) ? maybe_unserialize( $prefetched_meta['_travel_app_parser_error'] ) : [];
-            $this->owner_id = (int) ( $prefetched_meta['_travel_app_user_id'] ?? 0 );
-        } else {
-            $meta = get_term_meta( $this->id );
-            $meta = is_array( $meta ) ? $meta : [];
-            $this->starts_at = isset( $meta['_travel_app_starts_at'][0] ) ? (string) $meta['_travel_app_starts_at'][0] : '';
-            $this->ends_at = isset( $meta['_travel_app_ends_at'][0] ) ? (string) $meta['_travel_app_ends_at'][0] : '';
-            $this->parser = isset( $meta['_travel_app_parser'][0] ) ? (string) $meta['_travel_app_parser'][0] : '';
-            $raw_error = isset( $meta['_travel_app_parser_error'][0] ) ? maybe_unserialize( $meta['_travel_app_parser_error'][0] ) : [];
-            $this->owner_id = isset( $meta['_travel_app_user_id'][0] ) ? (int) $meta['_travel_app_user_id'][0] : 0;
-        }
-        $this->parser_error = self::normalize_parser_error( $raw_error );
+        $this->starts_at = (string) get_term_meta( $this->id, '_travel_app_starts_at', true );
+        $this->ends_at = (string) get_term_meta( $this->id, '_travel_app_ends_at', true );
+        $this->parser = (string) get_term_meta( $this->id, '_travel_app_parser', true );
+        $this->parser_error = self::normalize_parser_error( get_term_meta( $this->id, '_travel_app_parser_error', true ) );
+        $this->owner_id = (int) get_term_meta( $this->id, '_travel_app_user_id', true );
         $this->segments_user_id = $segments_user_id;
     }
 
@@ -127,32 +116,33 @@ class Trip {
             return [];
         }
 
-        $string_ids = array_map( 'strval', $user_ids );
-        global $wpdb;
-        $placeholders = implode( ',', array_fill( 0, count( $string_ids ), '%s' ) );
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Direct indexed join avoids get_terms multi-query hydration for trip listings.
-        $term_rows = $wpdb->get_results( $wpdb->prepare( "SELECT DISTINCT t.term_id, t.name, tt.term_taxonomy_id FROM {$wpdb->terms} AS t INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = t.term_id INNER JOIN {$wpdb->termmeta} AS tm ON tm.term_id = t.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders})", ...$string_ids ) );
-        if ( empty( $term_rows ) || ! is_array( $term_rows ) ) {
+        $terms = get_terms( [
+            'taxonomy'               => 'travel_app_trip',
+            'hide_empty'             => false,
+            'update_term_meta_cache' => true,
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Fetch owned and shared trips for all relevant users in one query.
+            'meta_query'             => [
+                'relation' => 'OR',
+                [
+                    'key'     => '_travel_app_user_id',
+                    'value'   => $user_ids,
+                    'compare' => 'IN',
+                ],
+                [
+                    'key'     => '_travel_app_editor_user_ids',
+                    'value'   => $user_ids,
+                    'compare' => 'IN',
+                ],
+            ],
+        ] );
+        if ( is_wp_error( $terms ) || empty( $terms ) ) {
             return [];
         }
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Subquery fetches trip termmeta in numeric tuples without sorting by meta_id.
-        $meta_rows = $wpdb->get_results( $wpdb->prepare( "SELECT term_id, meta_key, meta_value FROM {$wpdb->termmeta} WHERE term_id IN (SELECT tm.term_id FROM {$wpdb->termmeta} AS tm INNER JOIN {$wpdb->term_taxonomy} AS tt ON tt.term_id = tm.term_id WHERE tt.taxonomy = 'travel_app_trip' AND tm.meta_key IN ('_travel_app_user_id', '_travel_app_editor_user_ids') AND tm.meta_value IN ({$placeholders}))", ...$string_ids ), ARRAY_N );
-        $meta_by_term = [];
-        if ( is_array( $meta_rows ) ) {
-            foreach ( $meta_rows as $meta_row ) {
-                $tid = (int) $meta_row[0];
-                $key = (string) $meta_row[1];
-                if ( ! isset( $meta_by_term[ $tid ][ $key ] ) ) {
-                    $meta_by_term[ $tid ][ $key ] = $meta_row[2];
-                }
-            }
-        }
-
+        update_termmeta_cache( wp_list_pluck( $terms, 'term_id' ) );
         $trips = [];
-        foreach ( $term_rows as $term_row ) {
-            $tid = (int) $term_row->term_id;
-            $trips[ $tid ] = new self( $term_row, null, $meta_by_term[ $tid ] ?? [] );
+        foreach ( $terms as $term ) {
+            $trips[ (int) $term->term_id ] = new self( $term );
         }
 
         $trips = array_values( $trips );

@@ -1151,14 +1151,21 @@ class App extends BaseApp {
             return [];
         }
 
-        global $wpdb;
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users enable global trip editing.
-        $candidate_owner_ids = $wpdb->get_col(
-            $wpdb->prepare(
-                "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_global_trip_editor_capability' AND meta_value != 'none' AND user_id != %d",
-                $actor_user_id
-            )
-        );
+        $candidate_owner_ids = get_users( [
+            'fields'     => 'ID',
+            'exclude'    => [ $actor_user_id ],
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Select only users who enabled global editing.
+            'meta_query' => [
+                [
+                    'key'     => '_travel_app_global_trip_editor_capability',
+                    'value'   => 'none',
+                    'compare' => '!=',
+                ],
+            ],
+        ] );
+        if ( ! empty( $candidate_owner_ids ) ) {
+            cache_users( $candidate_owner_ids );
+        }
 
         $owner_ids = [];
         foreach ( (array) $candidate_owner_ids as $owner_user_id ) {
@@ -1186,22 +1193,15 @@ class App extends BaseApp {
             $options[] = $actor;
         }
 
-        global $wpdb;
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Lightweight indexed usermeta check avoids WP_User_Query overhead when no users allow delegated trip creation.
-        $delegating_ids = array_values( array_filter( array_map( 'intval', (array) $wpdb->get_col(
-            $wpdb->prepare(
-                "SELECT DISTINCT user_id FROM {$wpdb->usermeta} WHERE meta_key = '_travel_app_allow_delegated_trip_creation' AND meta_value = '1' AND user_id != %d",
-                $actor_user_id
-            )
-        ) ) ) );
-        if ( empty( $delegating_ids ) ) {
-            return $options;
-        }
         $delegating_users = get_users( [
-            'fields'  => 'all',
-            'include' => $delegating_ids,
-            'orderby' => 'display_name',
-            'order'   => 'ASC',
+            'fields'     => 'all',
+            'exclude'    => [ $actor_user_id ],
+            'orderby'    => 'display_name',
+            'order'      => 'ASC',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Select users who allow delegated trip creation.
+            'meta_key'   => '_travel_app_allow_delegated_trip_creation',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Delegation is stored as user metadata.
+            'meta_value' => '1',
         ] );
 
         foreach ( $delegating_users as $user ) {

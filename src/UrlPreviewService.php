@@ -13,8 +13,7 @@ class UrlPreviewService {
         ];
     }
 
-    public function get_item_preview( int $item_id ): array {
-        $preview = get_post_meta( $item_id, '_travel_app_url_preview', true );
+    public static function format_stored_preview( $preview ): array {
         if ( ! is_array( $preview ) ) {
             return [];
         }
@@ -28,8 +27,7 @@ class UrlPreviewService {
         ];
     }
 
-    public function get_item_preview_debug( int $item_id ): array {
-        $debug = get_post_meta( $item_id, '_travel_app_url_preview_debug', true );
+    public static function format_stored_preview_debug( $debug ): array {
         if ( ! is_array( $debug ) ) {
             return [];
         }

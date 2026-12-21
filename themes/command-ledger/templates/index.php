@@ -5,14 +5,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 // phpcs:disable WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Template variables are render-local state.
 use TravelApp\App;
+use TravelApp\ItineraryItem;
 use TravelApp\LodgingCoverage;
 use TravelApp\Parser\AiParser;
 use TravelApp\Trip;
 
 $travel_app = App::get_instance();
-$trips      = array_map( static function( Trip $trip ): array {
-    return $trip->to_array();
-}, Trip::for_current_user() );
+$trip_objects = Trip::for_current_user();
+$trip_tt_ids = [];
+$trips = [];
+foreach ( $trip_objects as $trip_object ) {
+    $trip_tt_ids[ $trip_object->id ] = $trip_object->term_taxonomy_id();
+    $trips[] = $trip_object->to_array( false );
+}
 $imported   = $travel_app->get_query_arg_absint( 'imported' );
 $deleted    = $travel_app->get_query_arg_absint( 'deleted' );
 $error      = $travel_app->get_query_arg_key( 'travel_app_error' );
@@ -110,50 +115,16 @@ foreach ( $past_trips as $trip_data ) {
 }
 
 $featured_trip = $current_trips[0] ?? ( $demo_mode_enabled ? ( $next_upcoming_trip ?? $past_trips[0] ?? null ) : null );
+if ( $featured_trip ) {
+    $featured_trip_id = (int) $featured_trip['id'];
+    $featured_trip['segments'] = array_map( static function( ItineraryItem $item ): array {
+        return $item->to_array();
+    }, ItineraryItem::get_for_trip( $featured_trip_id, null, false, false, $trip_tt_ids[ $featured_trip_id ] ?? null ) );
+}
 
-$get_trip_url = static function( array $trip_data ): string {
-    return home_url( '/travel-app/trip/' . absint( $trip_data['id'] ?? 0 ) . '/' );
-};
-
-$get_timeline_preview = static function( array $trip_data ) use ( $today ): array {
-    $segments = isset( $trip_data['segments'] ) && is_array( $trip_data['segments'] ) ? $trip_data['segments'] : [];
-    usort( $segments, static function( array $a, array $b ): int {
-        return strcmp(
-            trim( (string) ( $a['date'] ?? '' ) . ' ' . (string) ( $a['time'] ?? '' ) ),
-            trim( (string) ( $b['date'] ?? '' ) . ' ' . (string) ( $b['time'] ?? '' ) )
-        );
-    } );
-
-    $current = null;
-    $next = null;
-    foreach ( $segments as $segment ) {
-        $date = (string) ( $segment['date'] ?? '' );
-        if ( $date && $date <= $today ) {
-            $current = $segment;
-            continue;
-        }
-        if ( $date && $date >= $today ) {
-            $next = $segment;
-            break;
-        }
-    }
-
-    if ( ! $current && $segments ) {
-        $current = $segments[0];
-    }
-    if ( ! $next && $segments ) {
-        foreach ( $segments as $segment ) {
-            if ( $segment !== $current ) {
-                $next = $segment;
-                break;
-            }
-        }
-    }
-
-    return [
-        'current' => $current,
-        'next'    => $next,
-    ];
+$trip_url_prefix = home_url( '/travel-app/trip/' );
+$get_trip_url = static function( array $trip_data ) use ( $trip_url_prefix ): string {
+    return $trip_url_prefix . absint( $trip_data['id'] ?? 0 ) . '/';
 };
 
 $travel_app->enqueue_command_ledger_template_assets(
@@ -285,7 +256,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                                             : __( 'Return car', 'travel-app' );
                                     }
                                     ?>
-                                    <span hidden data-preview-item data-url="<?php echo esc_url( home_url( '/travel-app/trip/' . $current_trip['id'] . '/#' . $step_anchor ) ); ?>" data-datetime="<?php echo esc_attr( $step_datetime ); ?>" data-timeline-kind="<?php echo esc_attr( $step_timeline_kind ); ?>" data-type="<?php echo esc_attr( (string) ( $step['type'] ?? '' ) ); ?>" data-date="<?php echo esc_attr( $step_date ); ?>" data-time-label="<?php echo esc_attr( $step_time_label ); ?>" data-date-time-label="<?php echo esc_attr( $step_start_label ); ?>" data-end-date="<?php echo esc_attr( $step_effective_end_date ); ?>" data-end-time="<?php echo esc_attr( $step_end_time ); ?>" data-end-label="<?php echo esc_attr( $step_end_label ); ?>" data-location="<?php echo esc_attr( (string) ( $step['location'] ?? '' ) ); ?>" data-end-location="<?php echo esc_attr( (string) ( $step['end_location'] ?? '' ) ); ?>" data-title="<?php echo esc_attr( $step_title ); ?>"></span>
+                                    <span hidden data-preview-item data-url="<?php echo esc_url( $trip_url_prefix . $current_trip['id'] . '/#' . $step_anchor ); ?>" data-datetime="<?php echo esc_attr( $step_datetime ); ?>" data-timeline-kind="<?php echo esc_attr( $step_timeline_kind ); ?>" data-type="<?php echo esc_attr( (string) ( $step['type'] ?? '' ) ); ?>" data-date="<?php echo esc_attr( $step_date ); ?>" data-time-label="<?php echo esc_attr( $step_time_label ); ?>" data-date-time-label="<?php echo esc_attr( $step_start_label ); ?>" data-end-date="<?php echo esc_attr( $step_effective_end_date ); ?>" data-end-time="<?php echo esc_attr( $step_end_time ); ?>" data-end-label="<?php echo esc_attr( $step_end_label ); ?>" data-location="<?php echo esc_attr( (string) ( $step['location'] ?? '' ) ); ?>" data-end-location="<?php echo esc_attr( (string) ( $step['end_location'] ?? '' ) ); ?>" data-title="<?php echo esc_attr( $step_title ); ?>"></span>
                                 <?php endforeach; ?>
                                 <?php foreach ( [ 'current' => __( 'Current', 'travel-app' ), 'next' => __( 'Next', 'travel-app' ) ] as $key => $label ) : ?>
                                     <a class="mini-step <?php echo esc_attr( $key ); ?>" href="#" data-preview-slot="<?php echo esc_attr( $key ); ?>" data-empty-title="<?php esc_attr_e( 'No item', 'travel-app' ); ?>">

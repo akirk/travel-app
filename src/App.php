@@ -4,7 +4,6 @@ namespace TravelApp;
 
 use WpApp\WpApp;
 use WpApp\BaseApp;
-use WpApp\BaseStorage;
 use TravelApp\Parser\GenericParser;
 use TravelApp\Parser\IcsParser;
 use TravelApp\Parser\QuickPlanParser;
@@ -25,6 +24,7 @@ class App extends BaseApp {
 
     public function __construct() {
         self::$instance = $this;
+        wp_cache_add_non_persistent_groups( 'travel_app_dates' );
 
         // See https://github.com/akirk/wp-app for documentation.
         $this->app = new WpApp( $this->get_template_dir(), $this->get_url_path(), [
@@ -885,41 +885,7 @@ class App extends BaseApp {
         return $this->url_preview_service;
     }
 
-    protected function setup_storage(): void {
-        /*
-         * Prefer WordPress-native storage before custom tables:
-         * - Custom post types and post meta for content-like records.
-         * - Taxonomies, terms, and term meta for shared categories or labels.
-         * - User meta for per-user settings, preferences, and profile data.
-         *
-         * Use BaseStorage only when native entities do not fit, such as
-         * high-volume rows, relational data, or non-content records.
-         *
-         * If you do need custom tables:
-         *
-         * class TravelAppStorage extends BaseStorage {
-         *     protected function get_schema() {
-         *         $charset_collate = $this->wpdb->get_charset_collate();
-         *         return [
-         *             "CREATE TABLE {$this->wpdb->prefix}travel_app_items (
-         *                 id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-         *                 user_id bigint(20) unsigned NOT NULL,
-         *                 title varchar(255) NOT NULL,
-         *                 created_at datetime DEFAULT CURRENT_TIMESTAMP,
-         *                 PRIMARY KEY (id),
-         *                 KEY user_id (user_id)
-         *             ) $charset_collate;",
-         *         ];
-         *     }
-         * }
-         *
-         * Then in __construct(): $this->storage = new TravelAppStorage();
-         * And in activate():     $this->storage->create_tables();
-         */
-    }
-
     protected function setup_database(): void {
-        $this->setup_storage();
     }
 
     protected function setup_routes(): void {
@@ -1186,18 +1152,27 @@ class App extends BaseApp {
         }
 
         $candidate_owner_ids = get_users( [
-            'fields'       => 'ids',
-            'exclude'      => [ $actor_user_id ],
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Global trip editor delegation is stored in user meta and filtered here to avoid scanning every user on the site.
-            'meta_key'     => '_travel_app_global_trip_editor_capability',
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Excludes users who disabled global trip editing.
-            'meta_value'   => 'none',
-            'meta_compare' => '!=',
+            'fields'     => 'ID',
+            'exclude'    => [ $actor_user_id ],
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Select only users who enabled global editing.
+            'meta_query' => [
+                [
+                    'key'     => '_travel_app_global_trip_editor_capability',
+                    'value'   => 'none',
+                    'compare' => '!=',
+                ],
+            ],
         ] );
+        if ( ! empty( $candidate_owner_ids ) ) {
+            cache_users( $candidate_owner_ids );
+        }
 
         $owner_ids = [];
-        foreach ( $candidate_owner_ids as $owner_user_id ) {
+        foreach ( (array) $candidate_owner_ids as $owner_user_id ) {
             $owner_user_id = (int) $owner_user_id;
+            if ( is_multisite() && ! is_user_member_of_blog( $owner_user_id ) ) {
+                continue;
+            }
             if ( $this->user_can_edit_trips_for_owner( $actor_user_id, $owner_user_id ) ) {
                 $owner_ids[] = $owner_user_id;
             }
@@ -1221,12 +1196,12 @@ class App extends BaseApp {
         $delegating_users = get_users( [
             'fields'     => 'all',
             'exclude'    => [ $actor_user_id ],
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- User delegation is stored in user meta and filtered here to avoid scanning every user on normal imports.
-            'meta_key'   => '_travel_app_allow_delegated_trip_creation',
-            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- See meta_key note above; this is a small settings lookup for eligible delegation owners.
-            'meta_value' => '1',
             'orderby'    => 'display_name',
             'order'      => 'ASC',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Select users who allow delegated trip creation.
+            'meta_key'   => '_travel_app_allow_delegated_trip_creation',
+            // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Delegation is stored as user metadata.
+            'meta_value' => '1',
         ] );
 
         foreach ( $delegating_users as $user ) {
@@ -1290,8 +1265,11 @@ class App extends BaseApp {
             return '';
         }
 
-        $owner = get_user_by( 'id', $owner_id );
-        $display_name = $owner ? trim( (string) $owner->display_name ) : '';
+        $display_name = trim( (string) ( $trip_data['owner_name'] ?? '' ) );
+        if ( '' === $display_name ) {
+            $owner = get_user_by( 'id', $owner_id );
+            $display_name = $owner ? trim( (string) $owner->display_name ) : '';
+        }
 
         return sprintf(
             /* translators: %s: travel plan owner display name. */
@@ -2777,16 +2755,22 @@ class App extends BaseApp {
 
         $entries = [];
         $journal_ids = get_posts( [
-            'post_type'      => 'travel_app_journal',
-            'post_status'    => [ 'draft', 'private', 'publish', 'future', 'pending' ],
-            'author'         => get_current_user_id(),
-            'fields'         => 'ids',
-            'posts_per_page' => -1,
+            'post_type'              => 'travel_app_journal',
+            'post_status'            => [ 'draft', 'private', 'publish', 'future', 'pending' ],
+            'author'                 => get_current_user_id(),
+            'fields'                 => 'ids',
+            'posts_per_page'         => -1,
+            'no_found_rows'          => true,
+            'update_post_term_cache' => false,
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Journal entries are related to trips through post meta so they remain normal WordPress posts.
-            'meta_key'       => '_travel_app_trip_id',
+            'meta_key'               => '_travel_app_trip_id',
             // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- The matching meta value is required to load entries for a single trip.
-            'meta_value'     => (string) $trip_id,
+            'meta_value'             => (string) $trip_id,
         ] );
+
+        if ( ! empty( $journal_ids ) ) {
+            update_meta_cache( 'post', array_map( 'intval', $journal_ids ) );
+        }
 
         foreach ( $journal_ids as $journal_id ) {
             $date = (string) get_post_meta( (int) $journal_id, '_travel_app_date', true );
@@ -3763,22 +3747,43 @@ class App extends BaseApp {
 
         $mode = $this->normalize_share_mode( $mode );
         $segments_user_id = Trip::get_owner_id( $trip_id );
-        $trip_data = $trip->with_segments_user_id( $segments_user_id )->to_array();
+        $trip_data = $trip->with_segments_user_id( $segments_user_id )->to_array( true, false, false );
         $calendar_name = (string) ( $trip_data['title'] ?? __( 'Travel Plan', 'travel-app' ) );
 
         return $this->render_trips_ics( [ $trip_data ], $calendar_name, $mode, false );
     }
 
     private function render_user_trips_ics( int $user_id, string $calendar_name ): string {
-        $trips = array_map( static function( Trip $trip ): array {
-            return $trip->with_segments_user_id( $trip->owner_id() )->to_array();
-        }, Trip::for_user( $user_id ) );
+        $trip_objects = Trip::for_user( $user_id );
+        $tt_id_to_trip_id = [];
+        foreach ( $trip_objects as $trip ) {
+            $tt_id = $trip->term_taxonomy_id();
+            if ( $tt_id > 0 ) {
+                $tt_id_to_trip_id[ $tt_id ] = $trip->id;
+            }
+        }
+        $items_by_trip = ItineraryItem::get_for_term_taxonomy_ids( $tt_id_to_trip_id, false, false );
+
+        $trips = [];
+        foreach ( $trip_objects as $trip ) {
+            $segments = array_map( static function( ItineraryItem $item ): array {
+                return $item->to_array();
+            }, $items_by_trip[ $trip->id ] ?? [] );
+            $trips[] = [
+                'id'       => $trip->id,
+                'title'    => $trip->title,
+                'segments' => $segments,
+            ];
+        }
 
         return $this->render_trips_ics( $trips, $calendar_name, 'fellow', true );
     }
 
     private function render_trips_ics( array $trips, string $calendar_name, string $mode = 'fellow', bool $include_trip_title = false ): string {
         $mode = $this->normalize_share_mode( $mode );
+        $is_fellow_share = 'fellow' === $mode;
+        $trip_url_prefix = home_url( '/travel-app/trip/' );
+        $dtstamp_line = 'DTSTAMP:' . gmdate( 'Ymd\THis\Z' );
         $lines = [
             'BEGIN:VCALENDAR',
             'VERSION:2.0',
@@ -3805,15 +3810,14 @@ class App extends BaseApp {
                     continue;
                 }
 
-                $uid_source = home_url( '/travel-app/trip/' . $trip_id . '/#segment-' . (int) ( $segment['id'] ?? 0 ) );
-                $is_fellow_share = 'fellow' === $mode;
-                $is_transport_segment = $this->is_transport_segment( $segment );
+                $uid_source = $trip_url_prefix . $trip_id . '/#segment-' . (int) ( $segment['id'] ?? 0 );
+                $include_location = $is_fellow_share || $this->is_transport_segment( $segment );
                 $description_parts = $is_fellow_share ? array_filter( [
                     (string) ( $segment['details'] ?? '' ),
                     (string) ( $segment['url'] ?? '' ),
                 ] ) : [];
-                $location = ( $is_fellow_share || $is_transport_segment ) ? trim( (string) ( $segment['location'] ?? '' ) ) : '';
-                $end_location = ( $is_fellow_share || $is_transport_segment ) ? trim( (string) ( $segment['end_location'] ?? '' ) ) : '';
+                $location = $include_location ? trim( (string) ( $segment['location'] ?? '' ) ) : '';
+                $end_location = $include_location ? trim( (string) ( $segment['end_location'] ?? '' ) ) : '';
                 if ( '' !== $end_location && '' !== $location ) {
                     $location .= ' - ' . $end_location;
                 } elseif ( '' !== $end_location ) {
@@ -3826,8 +3830,8 @@ class App extends BaseApp {
                 }
 
                 $lines[] = 'BEGIN:VEVENT';
-                $lines[] = 'UID:' . $this->escape_ics_text( md5( $uid_source ) . '@travel-app' );
-                $lines[] = 'DTSTAMP:' . gmdate( 'Ymd\THis\Z' );
+                $lines[] = 'UID:' . md5( $uid_source ) . '@travel-app';
+                $lines[] = $dtstamp_line;
                 $lines[] = 'SUMMARY:' . $this->escape_ics_text( $summary );
                 foreach ( $event_times as $event_time_line ) {
                     $lines[] = $event_time_line;
@@ -4068,19 +4072,42 @@ class App extends BaseApp {
     }
 
     public function format_date_label( string $date, bool $include_year = true ): string {
+        $format = $this->get_date_label_format( $include_year );
+        $locale = get_locale();
+        $tz_string = wp_timezone_string();
+        $cache_key = 'label|' . $locale . '|' . $tz_string . '|' . $format . '|' . $date;
+        $cached = wp_cache_get( $cache_key, 'travel_app_dates' );
+        if ( false !== $cached ) {
+            return (string) $cached;
+        }
+
         $timestamp = strtotime( $date . ' 12:00:00' );
         if ( false === $timestamp ) {
             return $date;
         }
 
-        return wp_date( $this->get_date_label_format( $include_year ), $timestamp );
+        $tz_key = 'tz|' . $tz_string;
+        $timezone = wp_cache_get( $tz_key, 'travel_app_dates' );
+        if ( ! $timezone instanceof \DateTimeZone ) {
+            $timezone = wp_timezone();
+            wp_cache_set( $tz_key, $timezone, 'travel_app_dates' );
+        }
+
+        $formatted = wp_date( $format, $timestamp, $timezone );
+        wp_cache_set( $cache_key, $formatted, 'travel_app_dates' );
+
+        return $formatted;
     }
 
     private function get_date_label_format( bool $include_year = true, bool $include_weekday = true ): string {
-        $format = (string) get_option( 'date_format' );
-        if ( '' === $format ) {
-            $format = 'F j, Y';
+        $raw_format = (string) get_option( 'date_format' );
+        $cache_key = 'fmt|' . $raw_format . '|' . (int) $include_year . '|' . (int) $include_weekday;
+        $cached = wp_cache_get( $cache_key, 'travel_app_dates' );
+        if ( false !== $cached ) {
+            return (string) $cached;
         }
+
+        $format = '' !== $raw_format ? $raw_format : 'F j, Y';
 
         if ( ! $include_year ) {
             $format = $this->remove_year_from_date_format( $format );
@@ -4089,6 +4116,8 @@ class App extends BaseApp {
         if ( $include_weekday && ! $this->date_format_has_unescaped_character( $format, [ 'D', 'l' ] ) ) {
             $format = 'l, ' . $format;
         }
+
+        wp_cache_set( $cache_key, $format, 'travel_app_dates' );
 
         return $format;
     }
@@ -4182,22 +4211,32 @@ class App extends BaseApp {
         return trim( $date_range . ( $duration_label ? ' · ' . $duration_label : '' ) );
     }
 
-    public function get_segment_date_time_range_label( array $segment, bool $include_duration = true ): string {
-        $date_range = $this->get_segment_date_range_label( $segment, $include_duration );
-        $time_range = $this->format_time_range_label(
-            (string) ( $segment['time'] ?? '' ),
-            (string) ( $segment['end_time'] ?? '' )
-        );
-
-        return trim( $date_range . ( $time_range ? ' ' . $time_range : '' ) );
-    }
-
     public function format_time_range_label( string $starts, string $ends = '' ): string {
         if ( '' !== $starts && '' !== $ends && $starts !== $ends ) {
             return $starts . ' - ' . $ends;
         }
 
         return $starts ?: $ends;
+    }
+
+    private function date_to_day_number( string $date ): ?int {
+        if ( 10 === strlen( $date ) && '-' === $date[4] && '-' === $date[7] && ctype_digit( substr( $date, 0, 4 ) . substr( $date, 5, 2 ) . substr( $date, 8, 2 ) ) ) {
+            $year = (int) substr( $date, 0, 4 );
+            $month = (int) substr( $date, 5, 2 );
+            $day = (int) substr( $date, 8, 2 );
+            if ( ! checkdate( $month, $day, $year ) ) {
+                return null;
+            }
+
+            return intdiv( gmmktime( 12, 0, 0, $month, $day, $year ), 86400 );
+        }
+
+        $parsed = date_create_immutable( $date );
+        if ( ! $parsed ) {
+            return null;
+        }
+
+        return intdiv( gmmktime( 12, 0, 0, (int) $parsed->format( 'n' ), (int) $parsed->format( 'j' ), (int) $parsed->format( 'Y' ) ), 86400 );
     }
 
     private function get_trip_relative_label( array $trip_data, string $today ): string {
@@ -4208,16 +4247,16 @@ class App extends BaseApp {
             return '';
         }
 
-        $today_date = date_create_immutable( $today );
-        $start_date = date_create_immutable( $starts );
-        $end_date = '' !== $ends ? date_create_immutable( $ends ) : null;
+        $today_day = $this->date_to_day_number( $today );
+        $start_day = $this->date_to_day_number( $starts );
+        $end_day = '' !== $ends ? $this->date_to_day_number( $ends ) : null;
 
-        if ( ! $today_date || ! $start_date ) {
+        if ( null === $today_day || null === $start_day ) {
             return '';
         }
 
-        if ( $start_date > $today_date ) {
-            $days = (int) $today_date->diff( $start_date )->format( '%a' );
+        if ( $start_day > $today_day ) {
+            $days = $start_day - $today_day;
             if ( 1 === $days ) {
                 return __( 'Starts tomorrow', 'travel-app' );
             }
@@ -4229,8 +4268,8 @@ class App extends BaseApp {
             );
         }
 
-        if ( $end_date && $end_date < $today_date ) {
-            $days = (int) $end_date->diff( $today_date )->format( '%a' );
+        if ( null !== $end_day && $end_day < $today_day ) {
+            $days = $today_day - $end_day;
             if ( $days > 30 ) {
                 return '';
             }
@@ -4257,13 +4296,13 @@ class App extends BaseApp {
             return '';
         }
 
-        $start_date = date_create_immutable( $starts );
-        $end_date = date_create_immutable( $ends );
-        if ( ! $start_date || ! $end_date || $end_date < $start_date ) {
+        $start_day = $this->date_to_day_number( $starts );
+        $end_day = $this->date_to_day_number( $ends );
+        if ( null === $start_day || null === $end_day || $end_day < $start_day ) {
             return '';
         }
 
-        $days = (int) $start_date->diff( $end_date )->format( '%a' ) + 1;
+        $days = ( $end_day - $start_day ) + 1;
         return sprintf(
             /* translators: %d: number of days. */
             _n( '%d day', '%d days', $days, 'travel-app' ),
@@ -4627,9 +4666,5 @@ class App extends BaseApp {
         }
 
         wp_cache_flush();
-    }
-
-    public function deactivate(): void {
-        flush_rewrite_rules();
     }
 }

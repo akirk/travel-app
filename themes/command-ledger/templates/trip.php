@@ -70,7 +70,7 @@ $journal_tags = (string) get_term_meta( $trip_id, '_travel_app_journal_tags', tr
 $can_manage_trip_editors = ! $is_readonly_timeline && $travel_app->current_user_can_manage_trip_editors( $trip_id );
 $trip_editor_ids = $can_manage_trip_editors ? $travel_app->get_trip_editor_ids( $trip_id ) : [];
 $trip_editor_candidates = $can_manage_trip_editors ? $travel_app->get_trip_editor_candidates( $trip_id ) : [];
-$journal_categories = ! $is_readonly_timeline ? get_categories( [
+$journal_categories = ( ! $is_readonly_timeline && $journal_enabled ) ? get_categories( [
     'hide_empty' => false,
 ] ) : [];
 $fellow_share_url = ! $is_shared_timeline ? $travel_app->get_trip_share_url( (int) $trip_data['id'], 'fellow' ) : '';
@@ -110,7 +110,7 @@ $render_timeline_icon = static function( string $name ): void {
     <?php
 };
 $lodging_coverage = LodgingCoverage::analyze( $trip_data, $segments );
-$timeline_segments = LodgingCoverage::timeline_segments( $segments );
+$timeline_segments = $lodging_coverage['timeline_segments'];
 if ( $is_readonly_timeline ) {
     $timeline_segments = array_values(
         array_filter(

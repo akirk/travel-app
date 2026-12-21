@@ -26,7 +26,7 @@ if ( ! $trip || ! current_user_can( 'read_travel_app_trip', $trip_id ) ) {
     );
 }
 
-$trip_data = $trip->with_segments_user_id( $is_shared_map ? Trip::get_owner_id( $trip_id ) : null )->to_array();
+$trip_data = $trip->with_segments_user_id( $is_shared_map ? Trip::get_owner_id( $trip_id ) : null )->to_array( true, false, false );
 $route_map_html = $travel_app->get_route_map_html( $trip_data, $is_shared_map, $share_mode, $back_url, $is_embedded_map );
 ?>
 <!DOCTYPE html>

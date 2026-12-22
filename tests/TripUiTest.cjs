@@ -186,3 +186,44 @@ test('index.js reports clipboard failure without window.prompt or false Copied l
     assert.equal(button.textContent, 'Copy URL');
     assert.equal(status.textContent, 'Copy failed.');
 });
+
+test('share links open with the map only when the option is checked, and never for calendars', async () => {
+    const copied = [];
+    const option = { checked: false };
+    const makeButton = (kind, url) => {
+        const attributes = { 'data-share-kind': kind, 'data-share-mode': 'fellow', 'data-share-url': url };
+        return {
+            textContent: kind, classList: { add() {}, remove() {} },
+            getAttribute: name => attributes[name] || null,
+            setAttribute(name, value) { attributes[name] = value; },
+            addEventListener(name, handler) { this.click = handler; }
+        };
+    };
+    const timeline = makeButton('timeline', 'https://example.com/share/2/?token=abc');
+    const calendar = makeButton('calendar', 'https://example.com/?travel_app_calendar=2');
+    const control = {
+        querySelector: selector => selector === '[data-share-with-map]' ? option : null,
+        querySelectorAll: selector => selector === '[data-share-copy]' ? [timeline, calendar] : [],
+        getAttribute: () => ''
+    };
+    vm.runInNewContext(fs.readFileSync('assets/js/trip.js', 'utf8'), {
+        URL, URLSearchParams, WeakSet,
+        window: { addEventListener() {}, setTimeout() {}, clearTimeout() {}, location: { href: 'https://example.com/' } },
+        document: {
+            getElementById: () => null, addEventListener() {},
+            querySelector: selector => selector === '[data-share-control]' ? control : null,
+            querySelectorAll: () => []
+        },
+        navigator: { clipboard: { writeText: async url => { copied.push(url); } } }
+    });
+    timeline.click();
+    option.checked = true;
+    timeline.click();
+    calendar.click();
+    await tick();
+    assert.deepEqual(copied, [
+        'https://example.com/share/2/?token=abc',
+        'https://example.com/share/2/?token=abc&map=1',
+        'https://example.com/?travel_app_calendar=2'
+    ]);
+});

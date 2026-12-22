@@ -218,6 +218,8 @@ if ( count( $route_locations ) >= 2 ) {
 }
 
 $shared_map_html = '';
+// A share link can ask for the map to be open from the start.
+$shared_map_open = '1' === $travel_app->get_query_arg_text( 'map' );
 if ( '' !== $shared_map_url ) {
     $shared_map_html = $travel_app->get_route_map_html( $trip_data, true, $share_mode, $travel_app->get_trip_share_url( $trip_id, $share_mode ), true );
 }
@@ -458,7 +460,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                     </div>
                     <div class="timeline-header-actions">
                         <?php if ( '' !== $shared_map_url ) : ?>
-                            <button type="button" class="timeline-map-link" data-shared-map-toggle aria-expanded="false" aria-controls="shared-route-map-panel">
+                            <button type="button" class="timeline-map-link" data-shared-map-toggle aria-expanded="<?php echo $shared_map_open ? 'true' : 'false'; ?>" aria-controls="shared-route-map-panel">
                                 <span aria-hidden="true">&#x1F5FA;</span>
                                 <?php esc_html_e( 'Route map', 'travel-app' ); ?>
                             </button>
@@ -1086,6 +1088,12 @@ $travel_app->enqueue_command_ledger_template_assets(
                             </div>
                         </div>
                         <?php if ( ! $travel_app->is_playground() ) : ?>
+                            <?php if ( '' !== $trip_direct_map_url ) : ?>
+                                <label class="share-map-option">
+                                    <input type="checkbox" data-share-with-map>
+                                    <?php esc_html_e( 'Copy URLs that open with the route map', 'travel-app' ); ?>
+                                </label>
+                            <?php endif; ?>
                             <p class="empty" data-share-status aria-live="polite"></p>
                         <?php endif; ?>
                     </details>

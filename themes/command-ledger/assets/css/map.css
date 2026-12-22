@@ -56,3 +56,15 @@ body.route-map-page,
     outline: 2px solid var(--ledger-signal-ink);
     outline-offset: 3px;
 }
+
+/* The shared map styles load after these, hence the extra .timeline-panel. */
+.timeline-panel .timeline-pin-button { border-radius: 4px; background: var(--ledger-signal); color: var(--ledger-on-signal); }
+.timeline-panel .is-on-map .timeline-pin-button { box-shadow: 0 0 0 2px var(--ledger-paper), 0 0 0 4px var(--ledger-danger-ink); }
+.timeline-panel:has(.shared-route-map:not([hidden])) .timeline-item-wrap.is-on-map .timeline-item { background: var(--ledger-current); }
+.timeline-panel .shared-route-map:not([hidden]) { background: var(--ledger-paper); }
+.travel-route-map.travel-route-map .route-marker.is-current { color: var(--ledger-paper); }
+/* The day links stay pinned above the map. */
+@media (max-width: 820px) {
+    .timeline-panel .shared-route-map:not([hidden]) { top: 65px; }
+    .timeline-panel:has(.shared-route-map:not([hidden])) :is(.timeline-day, .timeline-item-wrap) { scroll-margin-top: calc(44vh + 150px); }
+}

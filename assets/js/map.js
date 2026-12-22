@@ -143,6 +143,10 @@
             updateMinimumZoom();
             map.on('resize', updateMinimumZoom);
             root.addEventListener('route-map-resize', function() { map.invalidateSize(); });
+            // The canvas also shrinks when the playback bar appears next to it.
+            if (window.ResizeObserver) {
+                new ResizeObserver(function() { map.invalidateSize({ pan: false }); }).observe(mapNode);
+            }
             // Tiles may cross the usual date line, but clip them to exactly one world.
             // Unlike tile bounds alone, this also clips a tile at a wrap point inside it.
             var worldPane = map.createPane('route-world');
@@ -403,6 +407,10 @@
             // Playback walks the route waypoint by waypoint, keeping the one before and the one
             // after in view, so a trip can be followed the way it was travelled.
             var playback = { active: false, playing: false, index: null, timer: null, zoom: null };
+            // The timeline item being read next to the map: its waypoints, the zoom the viewer
+            // settled on, and whether the map still has to move there.
+            var follow = { indexes: [], zoom: null, pending: false };
+            var followLayer = L.layerGroup().addTo(map);
             // Moving the map ourselves also fires Leaflet's zoom events, so they are ignored for a
             // moment afterwards: what arrives outside that window is the viewer's own doing.
             var autoMoveUntil = 0;
@@ -429,8 +437,13 @@
             });
 
             map.on('zoomend', function() {
-                if (playback.active && Date.now() > autoMoveUntil) {
+                if (Date.now() <= autoMoveUntil) {
+                    return;
+                }
+                if (playback.active) {
                     playback.zoom = map.getZoom();
+                } else if (follow.indexes.length) {
+                    follow.zoom = map.getZoom();
                 }
             });
 
@@ -608,6 +621,8 @@
                         state = current
                             ? ' is-current'
                             : (position >= span.from && position <= span.to ? ' is-adjacent' : ' is-dim');
+                    } else if (follow.indexes.indexOf(point.index) >= 0) {
+                        state = ' is-current';
                     }
 
                     var icon = L.divIcon({
@@ -623,6 +638,9 @@
                         zIndexOffset: current ? 1000 : 0
                     })
                         .bindPopup(popupHtml(point.entry, point.index))
+                        .on('click', function() {
+                            root.dispatchEvent(new CustomEvent('route-map-select', { detail: { index: point.index } }));
+                        })
                         .addTo(layer);
                 });
 
@@ -654,9 +672,96 @@
 
                 updateRows(routePoints, steps[step]);
                 updatePlayback(steps, step);
+                applyFollow();
+
+                var numbers = {};
+                routePoints.forEach(function(point, position) {
+                    numbers[point.index] = position + 1;
+                });
+                root.dispatchEvent(new CustomEvent('route-map-rendered', { detail: { numbers: numbers } }));
 
                 return routePoints;
             }
+
+            // Marks the followed waypoints on the existing markers: redrawing the whole route for
+            // every item scrolled past would be too slow on a long trip.
+            function applyFollow() {
+                followLayer.clearLayers();
+
+                if (playback.active) {
+                    return;
+                }
+
+                var points = [];
+
+                Object.keys(markers).forEach(function(index) {
+                    var current = follow.indexes.indexOf(Number(index)) >= 0;
+                    var element = markers[index].getElement();
+
+                    if (element) {
+                        element.firstChild.classList.toggle('is-current', current);
+                    }
+
+                    markers[index].setZIndexOffset(current ? 1000 : 0);
+
+                    if (current) {
+                        var position = markers[index].getLatLng();
+                        points.push([position.lat, position.lng]);
+                    }
+                });
+
+                if (!points.length) {
+                    return;
+                }
+
+                var leg = splitRoute(points);
+
+                if (points.length > 1) {
+                    L.polyline(leg, {
+                        color: appColor('--travel-app-color-danger', '#d63638'),
+                        weight: 5,
+                        opacity: 0.95,
+                        interactive: false
+                    }).addTo(followLayer);
+                }
+
+                if (!follow.pending) {
+                    return;
+                }
+
+                // A place that is still being looked up is moved to once it has been found.
+                follow.pending = false;
+                var bounds = routeBounds(leg);
+                var zoom = bounds.getNorthEast().equals(bounds.getSouthWest())
+                    ? 11
+                    : Math.min(13, map.getBoundsZoom(bounds, false, L.point(96, 96)));
+
+                autoMove(function() {
+                    map.setView(bounds.getCenter(), null === follow.zoom ? zoom : Math.min(follow.zoom, zoom), {
+                        animate: 'smooth' === getScrollBehavior()
+                    });
+                });
+            }
+
+            root.addEventListener('route-map-show', function(event) {
+                if (playback.active) {
+                    return;
+                }
+
+                follow.indexes = event.detail.indexes;
+                follow.pending = !event.detail.keepView;
+
+                if (!follow.indexes.length) {
+                    // Back above the first item: show the whole trip again.
+                    follow.zoom = null;
+                    userMoved = false;
+                    renderRoute();
+                    return;
+                }
+
+                userMoved = true;
+                applyFollow();
+            });
 
             // An itinerary item that goes somewhere contributes two waypoints, its start and its
             // end. Playback treats those as one step, so a leg reads "Vienna to Verona" once
@@ -1527,20 +1632,266 @@
         beginRouteMap();
     }
 
+    // Ties the map on a shared page to the timeline next to it: the item being read is shown on
+    // the map, and a pin leads back to its item.
+    function linkTimeline(content, root, data) {
+        var timeline = document.getElementById('timeline');
+        var waypoints = data.items || {};
+        var items = [];
+        var place = [];
+        var current = null;
+        var ready = false;
+        var frame = 0;
+        var moveTimer = null;
+        var holdTimer = null;
+
+        if (!timeline) {
+            return { refresh: function() {} };
+        }
+
+        timeline.querySelectorAll('.timeline-item-wrap[id^="segment-"]').forEach(function(node) {
+            var match = node.id.match(/^segment-(\d+)(-return)?$/);
+            var own = match && waypoints[match[1]] || [];
+
+            // A rental car is returned at the end of its route.
+            if (match && match[2]) {
+                own = own.slice(-1);
+            }
+
+            // Items without a location keep the map on the last known place.
+            place = own.length ? own : place;
+            items.push({ node: node, own: own, place: place, button: own.length ? addButton(node) : null });
+        });
+
+        function addButton(node) {
+            var row = node.querySelector('.timeline-title-row');
+            var title = row && row.firstElementChild;
+
+            if (!title) {
+                return null;
+            }
+
+            var button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'timeline-pin-button';
+            button.id = 'pin-' + node.id;
+            button.hidden = true;
+            title.id = title.id || 'title-' + node.id;
+            button.setAttribute('aria-label', data.i18n && data.i18n.show_on_map || '');
+            button.setAttribute('aria-labelledby', button.id + ' ' + title.id);
+            row.appendChild(button);
+            button.addEventListener('click', function() {
+                items.forEach(function(item) {
+                    if (item.button === button) {
+                        setCurrent(item, true);
+                        show(item);
+                    }
+                });
+            });
+
+            return button;
+        }
+
+        function show(item, keepView) {
+            window.clearTimeout(moveTimer);
+            root.dispatchEvent(new CustomEvent('route-map-show', {
+                detail: { indexes: item ? item.place : [], keepView: Boolean(keepView) }
+            }));
+        }
+
+        function setCurrent(item, immediate) {
+            if (item === current) {
+                return;
+            }
+
+            if (current) {
+                current.node.classList.remove('is-on-map');
+            }
+
+            var moved = !current || !item || current.place !== item.place;
+            current = item;
+
+            if (current) {
+                current.node.classList.add('is-on-map');
+            }
+
+            window.clearTimeout(moveTimer);
+
+            // Wait for the scroll to settle on an item, so skimming does not load tiles on the way.
+            if (!immediate && moved) {
+                moveTimer = window.setTimeout(function() { show(current); }, 160);
+            }
+        }
+
+        // The height in the viewport at which an item counts as being read.
+        function readingLine() {
+            var style = window.getComputedStyle(content);
+            var beside = content.getBoundingClientRect().left >= timeline.getBoundingClientRect().right;
+
+            return beside || 'sticky' !== style.position
+                ? window.innerHeight * 0.45
+                : (parseFloat(style.top) || 0) + content.offsetHeight + 32;
+        }
+
+        function update() {
+            frame = 0;
+
+            if (!ready || content.hidden || holdTimer) {
+                return;
+            }
+
+            var line = readingLine();
+            var page = document.documentElement;
+            var remaining = page.scrollHeight - window.innerHeight - window.scrollY;
+
+            // The last items cannot be scrolled up to the line, so it moves down to meet them.
+            line = Math.max(line, window.innerHeight - Math.max(0, remaining));
+
+            var found = null;
+
+            for (var i = 0; i < items.length; i++) {
+                var box = items[i].node.getBoundingClientRect();
+
+                if (!box.height) {
+                    continue;
+                }
+
+                if (box.top > line) {
+                    break;
+                }
+
+                found = items[i];
+            }
+
+            setCurrent(found);
+        }
+
+        function schedule() {
+            if (!frame) {
+                frame = window.requestAnimationFrame(update);
+            }
+        }
+
+        function release() {
+            window.clearTimeout(holdTimer);
+            holdTimer = null;
+        }
+
+        function scrollToItem(item) {
+            var hidden = item.node.closest('[hidden]');
+            var target = hidden ? hidden.closest('.timeline-day') : item.node;
+            var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+            var distance = target.getBoundingClientRect().top - readingLine() + 8;
+
+            // Do not follow the items passed on the way there.
+            release();
+            if (Math.abs(distance) < 1) {
+                return;
+            }
+            holdTimer = window.setTimeout(release, 1500);
+            window.addEventListener('scrollend', release, { once: true });
+            window.scrollTo({
+                top: window.scrollY + distance,
+                behavior: reduced ? 'auto' : 'smooth'
+            });
+        }
+
+        function selectWaypoint(index) {
+            var item = items.filter(function(candidate) {
+                return candidate.own.indexOf(index) >= 0;
+            })[0];
+
+            if (item) {
+                setCurrent(item, true);
+                show(item, true);
+                scrollToItem(item);
+            }
+        }
+
+        root.addEventListener('route-map-select', function(event) {
+            selectWaypoint(event.detail.index);
+        });
+
+        // The popup links to the item with a full URL, which would reload the page.
+        root.addEventListener('click', function(event) {
+            var link = event.target.closest && event.target.closest('.route-popup-title a');
+            var item = link && items.filter(function(candidate) { return '#' + candidate.node.id === link.hash; })[0];
+
+            if (!item) {
+                return;
+            }
+
+            event.preventDefault();
+
+            if (root.classList.contains('is-fullscreen')) {
+                root.querySelector('[data-map-fullscreen]').click();
+            }
+
+            setCurrent(item, true);
+            show(item, true);
+            scrollToItem(item);
+        });
+
+        root.addEventListener('route-map-rendered', function(event) {
+            items.forEach(function(item) {
+                if (!item.button) {
+                    return;
+                }
+
+                var numbers = item.own.map(function(index) { return event.detail.numbers[index]; }).filter(Boolean);
+                item.button.textContent = numbers.filter(function(number, position) {
+                    return numbers.indexOf(number) === position;
+                }).join('–');
+                item.button.hidden = !numbers.length;
+            });
+
+            if (!ready) {
+                ready = true;
+                schedule();
+            }
+        });
+
+        window.addEventListener('scroll', schedule, { passive: true });
+        window.addEventListener('resize', schedule);
+
+        return { refresh: schedule };
+    }
+
+    // Keeps the address in step with the map, so a copied link opens the same way.
+    function rememberMap(open) {
+        try {
+            var url = new URL(window.location.href);
+            if (open) {
+                url.searchParams.set('map', '1');
+            } else {
+                url.searchParams.delete('map');
+            }
+            window.history.replaceState(window.history.state, '', url.toString());
+        } catch (error) {
+            // A downloaded page opened from disk cannot change its address.
+        }
+    }
+
     window.TravelAppRouteMap = RouteMap;
-    document.querySelectorAll('[data-route-map]').forEach(function(root) {
-        var config = root.querySelector('[data-route-map-data]');
-        if (config) { new RouteMap(root, JSON.parse(config.content.textContent)); }
-    });
     document.querySelectorAll('[data-shared-map-toggle]').forEach(function(toggle) {
         var content = document.getElementById(toggle.getAttribute('aria-controls'));
         if (!content) { return; }
+        var root = content.querySelector('[data-route-map]');
+        var config = root && root.querySelector && root.querySelector('[data-route-map-data]');
+        var link = config ? linkTimeline(content, root, JSON.parse(config.content.textContent)) : null;
         toggle.addEventListener('click', function() {
             content.hidden = !content.hidden;
             toggle.setAttribute('aria-expanded', String(!content.hidden));
             if (!content.hidden) {
-                content.querySelector('[data-route-map]').dispatchEvent(new Event('route-map-resize'));
+                root.dispatchEvent(new Event('route-map-resize'));
             }
+            rememberMap(!content.hidden);
+            if (link) { link.refresh(); }
         });
+    });
+    document.querySelectorAll('[data-route-map]').forEach(function(root) {
+        var config = root.querySelector('[data-route-map-data]');
+        if (config) { new RouteMap(root, JSON.parse(config.content.textContent)); }
     });
 })();

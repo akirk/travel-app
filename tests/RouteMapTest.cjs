@@ -121,3 +121,71 @@ test('fullscreen expands in place, marks outside siblings inert, and document Es
     assert.equal(buttonAttributes['aria-label'], 'Expand map');
     assert.equal(resized, 2);
 });
+
+test('shared timeline items point at their pins and pins lead back to their item', () => {
+    const makeNode = extra => Object.assign({
+        listeners: {}, attributes: {}, classes: new Set(),
+        addEventListener(name, handler) { this.listeners[name] = handler; },
+        setAttribute(name, value) { this.attributes[name] = value; }
+    }, extra);
+    const buttons = [];
+    const makeItem = (id, top) => {
+        const row = { firstElementChild: { id: '' }, appendChild(button) { buttons.push(button); } };
+        const classes = new Set();
+        return {
+            id, classes, closest() { return null; },
+            classList: { add: name => classes.add(name), remove: name => classes.delete(name) },
+            querySelector: () => row,
+            getBoundingClientRect: () => ({ top, height: 50 })
+        };
+    };
+    // A flight, a stop without a location, and the return of a car driven from 2 to 3.
+    const nodes = [makeItem('segment-7', 0), makeItem('segment-8', 100), makeItem('segment-9-return', 2000)];
+    const timeline = { querySelectorAll: () => nodes, getBoundingClientRect: () => ({ right: 500 }) };
+    const shown = [];
+    const root = makeNode({
+        dataset: {},
+        querySelector: selector => selector === '[data-route-map-data]'
+            ? { content: { textContent: JSON.stringify({ items: { 7: [0, 1], 9: [2, 3] }, i18n: { show_on_map: 'Show on map' } }) } }
+            : (selector === '[data-map-load]' ? { addEventListener() {} } : null),
+        dispatchEvent(event) { if (event.type === 'route-map-show') shown.push(event.detail); }
+    });
+    const content = { hidden: false, querySelector: () => root, getBoundingClientRect: () => ({ left: 520 }) };
+    const toggle = { addEventListener() {}, getAttribute: () => 'shared-route-map-panel' };
+    const scrolls = [];
+    const window = {
+        innerHeight: 800, scrollY: 0, addEventListener() {}, clearTimeout() {},
+        setTimeout(callback) { callback(); return 1; },
+        requestAnimationFrame(callback) { callback(); return 0; },
+        getComputedStyle: () => ({ position: 'sticky', top: '18px' }),
+        matchMedia: () => ({ matches: true }),
+        scrollTo(options) { scrolls.push(options); }
+    };
+    vm.runInNewContext(fs.readFileSync('assets/js/map.js', 'utf8'), {
+        window, Event,
+        CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init.detail; } },
+        document: {
+            documentElement: { scrollHeight: 5000 },
+            createElement: () => makeNode({}),
+            getElementById: id => id === 'timeline' ? timeline : content,
+            querySelectorAll: selector => selector === '[data-shared-map-toggle]' ? [toggle] : [root]
+        }
+    });
+
+    // Only items with a place get a button, numbered like their pins.
+    root.listeners['route-map-rendered']({ detail: { numbers: { 0: 1, 1: 2, 2: 3, 3: 4 } } });
+    assert.deepEqual(buttons.map(button => button.textContent), ['1–2', '4']);
+
+    // The item without a location is being read: the map stays on the last known place.
+    assert.equal(nodes[1].classes.has('is-on-map'), true);
+    assert.deepEqual(Array.from(shown.at(-1).indexes), [0, 1]);
+
+    buttons[1].listeners.click();
+    assert.deepEqual(Array.from(shown.at(-1).indexes), [3]);
+    assert.equal(nodes[1].classes.has('is-on-map'), false);
+
+    root.listeners['route-map-select']({ detail: { index: 0 } });
+    assert.equal(nodes[0].classes.has('is-on-map'), true);
+    assert.equal(shown.at(-1).keepView, true);
+    assert.equal(scrolls.length, 1);
+});

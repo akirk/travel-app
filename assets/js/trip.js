@@ -421,7 +421,18 @@
             });
         });
 
+        function withMapOption(url, button) {
+            var option = control.querySelector('[data-share-with-map]');
+            if (!option || !option.checked || (button.getAttribute('data-share-kind') || 'timeline') !== 'timeline') {
+                return url;
+            }
+            var mapUrl = new URL(url, window.location.href);
+            mapUrl.searchParams.set('map', '1');
+            return mapUrl.toString();
+        }
+
         function copyShareUrl(url, button) {
+            url = withMapOption(url, button);
             if (navigator.clipboard && navigator.clipboard.writeText) {
                 return navigator.clipboard.writeText(url).then(function() {
                     confirmCopied(button);

@@ -25,11 +25,12 @@ h1 {
     max-width: 16ch;
     margin-bottom: 12px;
     font-size: clamp(2rem, 5vw, 3.5rem);
-    line-height: 1.04;
-    letter-spacing: -0.025em;
+    font-weight: 850;
+    line-height: 1;
+    letter-spacing: -0.035em;
     text-wrap: balance;
 }
-h2 { margin-bottom: 14px; font-size: 1.35rem; line-height: 1.15; letter-spacing: -0.02em; }
+h2 { margin-bottom: 14px; font-size: 1.35rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 h3 { margin-bottom: 6px; font-size: 1rem; }
 a { color: var(--wp-app-color-link); text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--ledger-signal-ink); outline-offset: 3px; }
@@ -82,7 +83,7 @@ a { color: var(--wp-app-color-link); text-underline-offset: 3px; }
     border-bottom: 1px solid var(--ledger-line);
     background: transparent;
 }
-.trip-sections > .panel:first-child { padding-top: 0; }
+.trip-sections > .panel:first-child:not(.current-panel) { padding-top: 0; }
 .trip-sections > .panel:last-child { padding-bottom: 0; border-bottom: 0; }
 
 .import-panel {
@@ -93,7 +94,7 @@ a { color: var(--wp-app-color-link); text-underline-offset: 3px; }
     background: var(--ledger-console);
     color: var(--ledger-console-text);
 }
-.import-panel h2 { color: var(--ledger-console-text); }
+.import-panel h2 { padding-bottom: 11px; border-bottom: 3px solid currentColor; color: var(--ledger-console-text); }
 .import-panel a { color: var(--ledger-signal-ink-dark); }
 .import-panel :focus-visible { outline-color: var(--ledger-signal-ink-dark); }
 .import-panel form { display: grid; gap: 10px; }
@@ -180,9 +181,12 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 .trip-list { display: grid; }
 .trip-card {
     position: relative;
-    display: block;
-    min-height: 76px;
-    padding: 16px 44px 16px 0;
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    column-gap: 18px;
+    align-content: center;
+    min-height: 104px;
+    padding: 18px 44px 18px 0;
     border: 0;
     border-top: 1px solid var(--ledger-line);
     border-radius: 0;
@@ -190,9 +194,26 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
     color: inherit;
     text-decoration: none;
 }
+.trip-card:first-child { border-top: 3px solid var(--ledger-ink); }
 .trip-card:last-child { border-bottom: 1px solid var(--ledger-line); }
-.trip-card-empty { display: flex; align-items: center; }
-.trip-card-empty h3 { margin-bottom: 0; }
+/* Same oversized numeral as the timeline day headings. */
+.trip-date-mark {
+    display: grid;
+    grid-row: 1 / span 2;
+    align-content: center;
+    gap: 7px;
+}
+.trip-date-mark strong {
+    font-size: 3.5rem;
+    font-weight: 850;
+    line-height: 0.8;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+}
+.trip-date-mark span { color: var(--ledger-muted); font-size: 0.88rem; font-weight: 700; line-height: 1; }
+.trip-card:hover .trip-date-mark strong { color: var(--ledger-signal-ink); }
+.trip-card h3 { align-self: end; }
+.trip-card-empty h3 { grid-row: 1 / span 2; align-self: center; margin-bottom: 0; }
 .trip-card-empty .trip-meta { display: none; }
 .trip-card::after {
     content: "→";
@@ -220,24 +241,58 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
     outline-offset: -2px;
     background: var(--ledger-highlight);
 }
-.trip-card h3,
-.current-card h3 { margin-bottom: 7px; font-size: 1.08rem; overflow-wrap: anywhere; }
+.trip-card h3 { margin-bottom: 5px; font-size: 1.35rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
 .trip-meta { display: flex; flex-wrap: wrap; gap: 5px 14px; color: var(--ledger-muted); font-size: 0.82rem; }
 .trip-meta span + span::before { content: "·"; content: "·" / ""; margin-right: 14px; color: var(--ledger-line-strong); }
 
-.current-card { padding: 18px; background: var(--ledger-current); }
+/* Signal means "now": the trip in progress owns the full column width. */
+.current-panel {
+    --ledger-ink: var(--ledger-on-signal);
+    --ledger-muted: var(--ledger-on-signal);
+    --ledger-line-strong: var(--ledger-on-signal);
+    --ledger-signal-ink: var(--ledger-on-signal);
+    margin: -26px -30px 30px;
+    padding: 26px 0 0;
+    border-bottom: 0;
+    background: var(--ledger-signal);
+    color: var(--ledger-on-signal);
+}
+.current-panel ::selection { background: var(--ledger-on-signal); color: var(--ledger-signal); }
+.current-panel .section-title,
+.current-card h3,
+.current-card > .trip-meta { margin-inline: 30px; }
+.current-panel h2 { margin-bottom: 26px; font-size: 1rem; letter-spacing: 0; }
+.current-card h3 {
+    margin-bottom: 14px;
+    font-size: clamp(2rem, 4.2vw, 3.25rem);
+    font-weight: 850;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
 .current-card h3 a { color: inherit; text-decoration: none; }
 .current-card h3 a:hover,
-.current-card h3 a:focus-visible { color: var(--ledger-signal-ink); text-decoration: underline; }
-.mini-timeline { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 16px 0 0; background: var(--ledger-line); }
-.mini-step { display: block; min-width: 0; padding: 14px; background: var(--ledger-paper); color: inherit; text-decoration: none; }
-.mini-step.current { box-shadow: inset 3px 0 0 var(--ledger-signal); }
-.mini-step:hover { background: var(--ledger-raised); }
-.mini-step:focus-visible { outline-color: var(--ledger-signal-ink); }
-.mini-label { margin-bottom: 4px; color: var(--ledger-muted); font-size: 0.7rem; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; }
-.mini-title { font-weight: 800; overflow-wrap: anywhere; }
-.mini-location, .mini-countdown { color: var(--ledger-muted); overflow-wrap: anywhere; font-size: 0.78rem; line-height: 1.42; }
-.mini-countdown { margin-top: 2px; font-weight: 700; }
+.current-card h3 a:focus-visible { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 5px; }
+.current-card > .trip-meta { font-size: 0.92rem; font-weight: 600; }
+.mini-timeline { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); margin: 30px 0 0; }
+.mini-timeline:has(.mini-step[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.mini-step { display: block; min-width: 0; padding: 22px 30px 26px; color: inherit; text-decoration: none; }
+.mini-step.current { border-top: 3px solid var(--ledger-on-signal); }
+.mini-step.next {
+    --ledger-signal-ink: var(--ledger-signal-ink-dark);
+    border-top: 3px solid var(--ledger-console);
+    background: var(--ledger-console);
+    color: var(--ledger-console-text);
+}
+.mini-step:hover .mini-title { text-decoration: underline; text-underline-offset: 3px; }
+.mini-step:focus-visible { outline: 3px solid currentColor; outline-offset: -8px; }
+.mini-label { margin-bottom: 8px; font-size: 0.88rem; font-weight: 800; }
+.mini-step.next .mini-label { color: var(--ledger-signal-ink-dark); }
+.mini-title { font-size: 1.35rem; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.mini-location, .mini-countdown { overflow-wrap: anywhere; font-size: 0.88rem; line-height: 1.45; }
+.mini-step.next .mini-location { color: var(--ledger-console-muted); }
+.mini-countdown { margin: 4px 0; font-size: 1.05rem; font-weight: 750; font-variant-numeric: tabular-nums; }
 .mini-step[hidden] { display: none; }
 
 .section-title { display: flex; align-items: baseline; gap: 12px; }
@@ -294,6 +349,11 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
     .status-stack { justify-content: flex-start; }
     .dashboard { grid-template-columns: 1fr; }
     .trip-sections { padding: 22px 20px 30px; }
+    .current-panel { margin: -22px -20px 26px; padding-top: 22px; }
+    .current-panel .section-title,
+    .current-card h3,
+    .current-card > .trip-meta { margin-inline: 20px; }
+    .mini-step { padding-inline: 20px; }
     .import-panel { border-top: 1px solid var(--ledger-line); border-left: 0; }
     .dashboard-import-confirm .trip-sections { order: 2; }
     .dashboard-import-confirm .import-panel { order: 1; }
@@ -303,9 +363,16 @@ button:disabled { cursor: not-allowed; opacity: 0.52; }
 @media (max-width: 520px) {
     main { padding-top: 22px; }
     .trip-sections { padding: 20px 14px 26px; }
+    .current-panel { margin: -20px -14px 22px; padding-top: 20px; }
+    .current-panel .section-title,
+    .current-card h3,
+    .current-card > .trip-meta { margin-inline: 14px; }
+    .mini-step { padding-inline: 14px; }
     .import-panel { padding: 22px 16px 30px; }
-    .panel { padding-block: 20px 24px; }
-    .trip-card { padding-right: 34px; }
+    .panel:not(.current-panel) { padding-block: 20px 24px; }
+    .trip-card { grid-template-columns: 64px minmax(0, 1fr); column-gap: 14px; padding-right: 34px; }
+    .trip-date-mark strong { font-size: 2.65rem; }
+    .trip-card h3 { font-size: 1.15rem; }
     .trip-meta { display: grid; gap: 2px; }
     .trip-meta span + span::before { content: none; }
     button { width: 100%; }

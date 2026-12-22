@@ -126,6 +126,20 @@ $trip_url_prefix = home_url( '/travel-app/trip/' );
 $get_trip_url = static function( array $trip_data ) use ( $trip_url_prefix ): string {
     return $trip_url_prefix . absint( $trip_data['id'] ?? 0 ) . '/';
 };
+// The full date range is already in the trip meta, so this mark is decorative.
+$render_trip_date_mark = static function( array $trip_data ): void {
+    $timestamp = strtotime( substr( (string) ( $trip_data['starts_at'] ?? '' ), 0, 10 ) . ' 12:00:00' );
+    if ( empty( $trip_data['starts_at'] ) || ! $timestamp ) {
+        echo '<span class="trip-date-mark" aria-hidden="true"><strong>—</strong></span>';
+        return;
+    }
+
+    printf(
+        '<span class="trip-date-mark" aria-hidden="true"><strong>%1$s</strong><span>%2$s</span></span>',
+        esc_html( date_i18n( 'd', $timestamp ) ),
+        esc_html( date_i18n( 'M', $timestamp ) )
+    );
+};
 
 $travel_app->enqueue_command_ledger_template_assets(
     'index',
@@ -208,7 +222,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                 <?php endif; ?>
 
                 <?php if ( $featured_trip ) : ?>
-                    <section class="panel" aria-labelledby="current-trip-heading" data-ai-assistant-important>
+                    <section class="panel current-panel" aria-labelledby="current-trip-heading" data-ai-assistant-important>
                         <div class="section-title">
                             <h2 id="current-trip-heading"><?php echo esc_html( ! empty( $current_trips ) ? __( 'Current Trip', 'travel-app' ) : __( 'Trip Preview', 'travel-app' ) ); ?></h2>
                         </div>
@@ -284,6 +298,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                                 <?php $trip_summary_parts = $travel_app->get_trip_summary_parts( $trip_data, $today ); ?>
                                 <?php $trip_card_is_empty = '' === $trip_owner_label && empty( $trip_summary_parts ); ?>
                                 <a class="trip-card<?php echo $trip_card_is_empty ? ' trip-card-empty' : ''; ?><?php echo (int) $trip_data['id'] === $imported ? ' highlight' : ''; ?>" href="<?php echo esc_url( $get_trip_url( $trip_data ) ); ?>">
+                                    <?php $render_trip_date_mark( $trip_data ); ?>
                                     <h3><span<?php echo esc_attr( App::mask_attr( 'title', (string) ( $trip_data['id'] ?? '' ) ) ); ?>><?php echo esc_html( $trip_data['title'] ); ?></span></h3>
                                     <div class="trip-meta">
                                         <?php if ( '' !== $trip_owner_label ) : ?>
@@ -310,6 +325,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                                 <?php $trip_summary_parts = $travel_app->get_trip_summary_parts( $trip_data, $today ); ?>
                                 <?php $trip_card_is_empty = '' === $trip_owner_label && empty( $trip_summary_parts ); ?>
                                 <a class="trip-card<?php echo $trip_card_is_empty ? ' trip-card-empty' : ''; ?>" href="<?php echo esc_url( $get_trip_url( $trip_data ) ); ?>">
+                                    <?php $render_trip_date_mark( $trip_data ); ?>
                                     <h3><span<?php echo esc_attr( App::mask_attr( 'title', (string) ( $trip_data['id'] ?? '' ) ) ); ?>><?php echo esc_html( $trip_data['title'] ); ?></span></h3>
                                     <div class="trip-meta">
                                         <?php if ( '' !== $trip_owner_label ) : ?>

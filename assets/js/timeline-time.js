@@ -934,7 +934,11 @@
                 label.hidden = !label.textContent;
             });
             page.querySelectorAll('[data-trip-now-next]').forEach(function(panel) {
+                var masthead = panel.closest ? panel.closest('.trip-masthead') : null;
                 panel.hidden = !start || today < start || (end && today > end);
+                if (masthead) {
+                    masthead.classList.toggle('is-active', !panel.hidden);
+                }
             });
         });
     }

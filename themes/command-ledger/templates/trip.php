@@ -268,6 +268,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                 <p class="empty"><?php esc_html_e( 'It may have been deleted, or it does not belong to your account.', 'travel-app' ); ?></p>
             </section>
         <?php else : ?>
+            <div class="trip-masthead<?php echo $is_trip_active ? ' is-active' : ''; ?>" style="--trip-transition: trip-<?php echo esc_attr( (string) $trip_data['id'] ); ?>; --trip-title-transition: trip-title-<?php echo esc_attr( (string) $trip_data['id'] ); ?>">
             <header>
                 <div class="trip-title-header">
                     <h1><span<?php echo esc_attr( App::mask_attr( 'title', (string) $trip_data['id'] ) ); ?>><?php echo esc_html( $trip_data['title'] ); ?></span></h1>
@@ -278,7 +279,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                     <?php endif; ?>
                     <?php if ( ! $is_readonly_timeline ) : ?>
                         <button class="trip-title-edit-button" type="button" data-trip-title-edit aria-controls="trip-title-form" aria-expanded="false" title="<?php esc_attr_e( 'Edit travel plan title', 'travel-app' ); ?>">
-                            <span aria-hidden="true">✎</span>
+                            <?php $render_timeline_icon( 'edit' ); ?>
                             <span class="screen-reader-text"><?php esc_html_e( 'Edit travel plan title', 'travel-app' ); ?></span>
                         </button>
                     <?php endif; ?>
@@ -346,8 +347,6 @@ $travel_app->enqueue_command_ledger_template_assets(
                 </div>
             </header>
 
-            <div class="offline-status" data-offline-status role="status" aria-live="polite" hidden></div>
-
             <?php
             $demo_control_id = 'trip-' . (string) $trip_data['id'];
             $demo_control_value = $demo_start_time;
@@ -409,6 +408,10 @@ $travel_app->enqueue_command_ledger_template_assets(
                     </div>
                 </section>
             <?php endif; ?>
+
+            </div>
+
+            <div class="offline-status" data-offline-status role="status" aria-live="polite" hidden></div>
 
             <section class="panel timeline-panel" aria-labelledby="timeline-heading" data-ai-assistant-important>
                 <aside class="timeline-day-rail" aria-label="<?php esc_attr_e( 'Timeline days', 'travel-app' ); ?>">
@@ -851,7 +854,7 @@ $travel_app->enqueue_command_ledger_template_assets(
                                         <div class="timeline-item<?php echo $day < $today ? ' past' : ''; ?>" data-inline-edit-view data-date="<?php echo esc_attr( (string) ( $segment['date'] ?? '' ) ); ?>" data-time="<?php echo esc_attr( (string) ( $segment['time'] ?? '' ) ); ?>" data-end-date="<?php echo esc_attr( (string) ( $segment['end_date'] ?? '' ) ); ?>" data-end-time="<?php echo esc_attr( (string) ( $segment['end_time'] ?? '' ) ); ?>" data-datetime="<?php echo esc_attr( $segment_datetime ); ?>" data-generated="<?php echo $is_end_timeline_entry ? '1' : '0'; ?>">
                                             <div class="timeline-meta">
                                                 <?php if ( ! $is_shared_timeline || 'lodging' !== ( $segment['type'] ?? '' ) || $is_end_timeline_entry ) : ?>
-                                                    <time class="time" datetime="<?php echo esc_attr( $segment_datetime ); ?>"><?php if ( 'lodging' === ( $segment['type'] ?? '' ) && ! $is_end_timeline_entry && ! empty( $segment['time'] ) ) : ?><?php esc_html_e( 'Check-in from', 'travel-app' ); ?> <?php endif; ?><?php echo esc_html( $segment['time'] ?: '—' ); ?></time>
+                                                    <time class="time" datetime="<?php echo esc_attr( $segment_datetime ); ?>"><?php if ( 'lodging' === ( $segment['type'] ?? '' ) && ! $is_end_timeline_entry && ! empty( $segment['time'] ) ) : ?><span class="time-prefix"><?php esc_html_e( 'Check-in from', 'travel-app' ); ?></span> <?php endif; ?><?php echo esc_html( $segment['time'] ?: '—' ); ?></time>
                                                 <?php endif; ?>
                                                 <?php if ( ! $is_end_timeline_entry && ! empty( $segment['end_time'] ) && ( '' === $segment_end_date || $segment_end_date === $segment_start_date ) ) : ?>
                                                     <span class="time timeline-end-time"><span class="screen-reader-text"><?php esc_html_e( 'Ends at', 'travel-app' ); ?> </span>– <?php echo esc_html( $segment['end_time'] ); ?></span>
@@ -883,7 +886,16 @@ $travel_app->enqueue_command_ledger_template_assets(
                                                     <div class="detail"><?php echo esc_html( $travel_app->get_segment_date_range_label( $segment ) ); ?></div>
                                                 <?php endif; ?>
                                                 <?php if ( $show_location && ( ! empty( $segment['location'] ) || ! empty( $segment['end_location'] ) ) ) : ?>
-                                                <div class="detail timeline-route">
+                                                <?php
+                                                $route_start = trim( (string) ( $segment['location'] ?? '' ) );
+                                                $route_end = trim( (string) ( $segment['end_location'] ?? '' ) );
+                                                $route_class = '';
+                                                if ( '' !== $route_start && '' !== $route_end && $route_start !== $route_end ) {
+                                                    // Airport codes are short enough to set at departure-board size.
+                                                    $route_class = 1 === preg_match( '/\A[A-Z]{3} [A-Z]{3}\z/', $route_start . ' ' . $route_end ) ? ' has-legs is-codes' : ' has-legs';
+                                                }
+                                                ?>
+                                                <div class="detail timeline-route<?php echo esc_attr( $route_class ); ?>">
                                                 <?php if ( ! empty( $segment['location'] ) ) : ?>
                                                     <?php $location = (string) $segment['location']; ?>
                                                         <a href="<?php echo esc_url( $get_google_maps_url( $location ) ); ?>" target="_blank" rel="noopener noreferrer">

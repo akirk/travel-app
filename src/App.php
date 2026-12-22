@@ -359,6 +359,8 @@ class App extends BaseApp {
 
         // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Computed hex colors and fixed selectors.
         echo '<style id="travel-app-command-ledger-palette">' . "\n" . $css . '</style>' . "\n";
+        // Browsers read the page transition opt-in before the first render, so it cannot wait for the linked stylesheets.
+        echo '<style id="travel-app-command-ledger-transitions">@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>' . "\n";
     }
 
     /**

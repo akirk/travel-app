@@ -370,3 +370,82 @@ body.has-route-map-fullscreen .timeline-day-rail { display: none; }
 }
 .travel-route-map.is-fullscreen .map-shell { min-height: 0; height: calc(100dvh - 150px); margin-top: 0; }
 .travel-route-map.is-fullscreen .route-list { display: none; }
+
+/* Shared timeline with its map: side by side on wide screens, map pinned on top otherwise. */
+.shared-route-map:not([hidden]) {
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: flex;
+    flex-direction: column;
+    height: 44vh;
+    height: 44dvh;
+    min-height: 260px;
+    margin: 0 0 18px;
+    background: var(--wp-app-color-surface);
+}
+.shared-route-map .travel-route-map:not(.is-fullscreen) { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; }
+.shared-route-map .travel-route-map:not(.is-fullscreen) .map-shell { flex: 1 1 auto; min-height: 0; margin-top: 0; }
+.shared-route-map .travel-route-map:not(.is-fullscreen) .playback { margin-top: 8px; }
+.shared-route-map .travel-route-map:not(.is-fullscreen) .playback-controls { margin-bottom: 0; }
+.shared-route-map .travel-route-map:not(.is-fullscreen) .playback-steps { grid-template-columns: 1fr; margin-top: 8px; }
+/* The timeline next to the map already lists every waypoint. */
+.shared-route-map .route-list,
+.shared-route-map .travel-route-map:not(.is-fullscreen) .playback-side { display: none; }
+body.has-route-map-fullscreen .shared-route-map { z-index: 100000; }
+.timeline-pin-button {
+    display: inline-grid;
+    flex: 0 0 auto;
+    place-items: center;
+    min-width: 26px;
+    min-height: 26px;
+    margin-left: 8px;
+    padding: 0 7px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--wp-app-color-primary);
+    color: var(--wp-app-color-on-primary);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.is-on-map .timeline-pin-button { box-shadow: 0 0 0 2px var(--wp-app-color-surface), 0 0 0 4px var(--travel-app-color-danger, #d63638); }
+.timeline-pin-button:focus-visible { outline: 2px solid var(--wp-app-color-link); outline-offset: 2px; }
+.timeline-pin-button[hidden],
+.timeline-panel:not(:has(.shared-route-map:not([hidden]))) .timeline-pin-button { display: none; }
+.timeline-panel:has(.shared-route-map:not([hidden])) .is-on-map .timeline-item { background: var(--wp-app-color-surface-alt); }
+@media (max-width: 1099px) {
+    .timeline-panel:has(.shared-route-map:not([hidden])) :is(.timeline-day, .timeline-item-wrap) { scroll-margin-top: calc(44vh + 90px); }
+    .shared-route-map .map-status { display: none; }
+    .shared-route-map .travel-route-map:not(.is-fullscreen) .map-wrap-control { display: none; }
+}
+@media (max-width: 1099px) and (max-height: 480px) {
+    .shared-route-map:not([hidden]) { position: relative; height: 80vh; }
+}
+@media (min-width: 1100px) {
+    .timeline-panel:has(.shared-route-map:not([hidden])) {
+        --map-panel-width: min(100vw - 128px, 1640px);
+        box-sizing: border-box;
+        width: var(--map-panel-width);
+        margin-inline: calc((100% - var(--map-panel-width)) / 2);
+    }
+    :has(> .shared-route-map:not([hidden])) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        column-gap: 28px;
+        align-items: start;
+    }
+    :has(> .shared-route-map:not([hidden])) > * { grid-column: 1 / -1; }
+    :has(> .shared-route-map:not([hidden])) > .timeline { grid-column: 1; grid-row: 2; }
+    :has(> .shared-route-map:not([hidden])) > .shared-route-map {
+        grid-column: 2;
+        grid-row: 2;
+        top: 18px;
+        height: calc(100vh - 36px);
+        margin: 0;
+    }
+}

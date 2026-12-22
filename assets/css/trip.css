@@ -142,6 +142,16 @@ button {
     cursor: pointer;
 }
 .share-link .ghost-button[hidden] { display: none; }
+.share-map-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: fit-content;
+    margin: 0 0 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.share-map-option input { flex: 0 0 auto; width: 18px; height: 18px; min-height: 0; margin: 0; }
 .share-actions {
     display: flex;
     gap: 10px;

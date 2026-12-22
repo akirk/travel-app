@@ -9,6 +9,9 @@ $trip_id = (int) $trip_data['id'];
 $segments  = $trip_data['segments'] ?? [];
 $route_locations = [];
 $route_entries = [];
+// Waypoints of each itinerary item, so a timeline can point at them. An item that starts where
+// the previous one ended shares that waypoint instead of adding its own.
+$item_waypoints = [];
 
 foreach ( $segments as $segment ) {
     // Public shares expose transport locations only, as on the timeline.
@@ -37,6 +40,7 @@ foreach ( $segments as $segment ) {
                 'url'      => $back_url . '#segment-' . (int) ( $segment['id'] ?? 0 ),
             ];
         }
+        $item_waypoints[ (int) ( $segment['id'] ?? 0 ) ][] = count( $route_entries ) - 1;
     }
 }
 
@@ -89,6 +93,7 @@ $map_strings = [
     'leg'             => __( '%s km from the previous step', 'travel-app' ),
     /* translators: %s: distance in kilometres. */
     'leg_item'        => __( '%s km on this leg', 'travel-app' ),
+    'show_on_map'     => __( 'Show on map', 'travel-app' ),
 ];
 
 // Leaflet ships with the plugin: wordpress.org does not allow loading assets
@@ -99,6 +104,7 @@ wp_app_enqueue_script( 'travel-app-leaflet', $leaflet_base_url . 'leaflet.js', [
 $map_data = [
     'tripId'   => $trip_id,
     'entries'  => array_values( $route_entries ),
+    'items'    => (object) $item_waypoints,
     'seeded'   => (object) $known_locations,
     'i18n'     => $map_strings,
     'icons'    => $playback_icons,
